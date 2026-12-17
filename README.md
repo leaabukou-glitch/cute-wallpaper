@@ -14,6 +14,8 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
 - Glitter jar (in Live): coloured water with shimmering light, glitter and cute holo sequins (stars, hearts, moons, flowers,
   dots, fish, butterflies, shells) that flutter down and settle on the bottom - and you can **shake it**: wiggle the mouse
   fast or click the picture, tap it, shake your phone, press the space bar, or let it shake itself once a loop.
+  Layers in the water: seven rainbow layers (or shades of the water's colour) that lie level with the surface; a shake
+  swirls them into marbled ribbons, then they float back into stripes.
   Depth of field (Soft / Dreamy) keeps the stickers sharp, softens the glitter behind them and turns a few pieces at the
   front glass into big round lights, like a camera's bokeh
 

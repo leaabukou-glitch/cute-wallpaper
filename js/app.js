@@ -572,6 +572,7 @@
     var jarBox = el("div", { class: "jarbox" }, [
       lcheck("Water", "water"),
       part(el("div", {}, [el("h3", { text: "Water colour" }), swatches]), true),
+      part(choice("Layers in the water", "layers", C.WATER_LAYERS, true), true),
       part(lslider("How strong the colour is", "water_str", 10, 100, 5, "%"), true),
       part(lslider("How full the jar is", "water_lvl", 50, 100, 5, "%"), true),
       part(lcheck("Shimmering light", "shimmer"), true),

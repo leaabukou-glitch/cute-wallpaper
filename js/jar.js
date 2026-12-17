@@ -35,7 +35,8 @@
   C.JAR_PALETTES = Object.keys(PALETTES).concat(["Like the picture"]);
   C.JAR_DEFAULTS = { jar: false, water: true, water_col: "#8ccbff", water_str: 45, water_lvl: 90, shimmer: true,
                      glitter: 2, sequins: 2, shapes: "star,heart,moon,flower,dot,fish,butterfly,shell", palette: "Rainbow",
-                     settle: "sink", autoshake: true, dof: 0 };
+                     settle: "sink", autoshake: true, dof: 0, layers: 0 };
+  C.WATER_LAYERS = [[0, "Plain"], [1, "Rainbow layers"], [2, "Layers in shades of the colour"]];
 
   // ------------------------------------------------------------------ little pictures, drawn once
   function rgb(hex) { var n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
@@ -343,6 +344,20 @@
   }
   function hsvRgb(hh, s, v) { var c = C.hsvToRgb(hh, s, v); return [255 * c[0], 255 * c[1], 255 * c[2]]; }
 
+  // layered water: seven layers from the surface down, level with it. Rainbow: lilac, lavender, sky, mint, lemon,
+  // peach, pink (a little more than pastel, as the water is see-through); or shades around the water's colour, the hue
+  // stepping along and lighter toward the top
+  var RAINBOW = [[194, 133, 255], [148, 148, 255], [102, 189, 255], [97, 235, 168], [255, 224, 77], [255, 158, 102], [255, 112, 179]];
+  function layerColours(mode, col) {
+    if (mode !== 2) return RAINBOW;
+    var hsv = rgbToHsv(col), out = [];
+    for (var i = 0; i < 7; i++) {
+      var k = i / 6;
+      out.push(hsvRgb(frac(hsv[0] + (k - 0.5) * 0.22), clamp(max(hsv[1], 0.45) * (0.65 + 0.35 * k), 0, 1), 1 + (max(hsv[2], 0.55) - 1) * k * 0.6));
+    }
+    return out;
+  }
+
   // ------------------------------------------------------------------ shaking
   // strength about 0.4 (a tap) to 1.4 (a wild shake); dir -1 to 1 = which way the jar was pushed
   J.shake = function (t, strength, dir, byHand) {
@@ -504,6 +519,47 @@
     return p;
   };
 
+  // the layered water as a small picture (one cell per q pixels, smoothed when drawn): every layer lies level with the
+  // surface; a shake swirls them into marbled ribbons and they float back into stripes
+  J.layerPicture = function (t, u, sl) {
+    var o = this.live.opts, D = this.D, w = D.w, h = D.h, T = this.live.loopSeconds(), L = this.surfaceLevel();
+    var q = Math.ceil(max(w, h) / 300), cw = Math.ceil(w / q) + 1, ch = Math.ceil(h / q) + 1, R = this.lp;
+    if (!R || R.cw !== cw || R.ch !== ch) {
+      var cv = document.createElement("canvas"); cv.width = cw; cv.height = ch;
+      var cg = cv.getContext("2d");
+      R = this.lp = { cw: cw, ch: ch, q: q, c: cv, g: cg, d: cg.createImageData(cw, ch), sy: new Float64Array(cw) };
+    }
+    var cols = layerColours(o.layers | 0, rgb(o.water_col || "#8ccbff")), px = R.d.data, sy = R.sy, m = min(w, h);
+    var thick = (h - max(0, L)) / 7, sw = [], M = 0, Lv = this.live.opts.lively / 50.0;
+    for (var k = 0; k < this.shakes.length; k++) {            // how stirred up it is, per recent shake
+      var sk = this.shakes[k], tau = t - sk.t;
+      if (tau < 0 || tau > 0.5 * T) continue;
+      var e = min(1, sk.s * (sk.byHand ? 1 : 0.8)) * (1 - exp(-tau / 0.35)) * (1 - smooth(tau / (0.5 * T)));
+      if (e > 0.002) { sw.push([e * 1.8, tau, sk.ph]); M += e; }
+    }
+    M = min(1, M);
+    for (var i = 0; i < cw; i++) sy[i] = L < 0 ? 0 : this.surfaceY((i + 0.5) * q, t, u, sl);
+    var wv = Lv > 0 ? TAU * 2 * u : 0, ns = sw.length, o4 = 0;
+    for (var j = 0; j < ch; j++) {
+      var y = (j + 0.5) * q, Y = y / m * 3.4;
+      for (i = 0; i < cw; i++, o4 += 4) {
+        var X = (i + 0.5) * q / m * 3.4, band = (y - sy[i]) / thick + 0.06 * sin(X * 2.2 + wv);
+        for (k = 0; k < ns; k++) {
+          var s0 = sw[k], tt = s0[1], ph = s0[2];
+          band += s0[0] * (1.3 * sin(X * 1.6 + Y * 1.1 + tt * 1.3 + ph) + 0.9 * sin(Y * 2.4 - tt + X * 0.7 + 2 * ph)
+                           + 0.5 * sin((X - Y) * 3.3 + tt * 0.7 + 3 * ph));
+        }
+        band = band < 0 ? 0 : band > 6.999 ? 6.999 : band;
+        var li = floor(band), f = band - li, a = cols[li], b = cols[li < 6 ? li + 1 : 6];
+        var mx = f > 0.78 ? smooth((f - 0.78) / 0.22) : 0, lift = li < 6 && f > 0.9 ? smooth((f - 0.9) / 0.1) * (1 - M) * 20 : 0;
+        px[o4] = a[0] + (b[0] - a[0]) * mx + lift; px[o4 + 1] = a[1] + (b[1] - a[1]) * mx + lift;
+        px[o4 + 2] = a[2] + (b[2] - a[2]) * mx + lift; px[o4 + 3] = 255;
+      }
+    }
+    R.g.putImageData(R.d, 0, 0);
+    return R;
+  };
+
   J.drawItems = function (g, t, behind, S, ox, oy) {
     var items = this.items, T = this.live.loopSeconds(), u = frac(t / T), Lv = this.live.opts.lively / 50.0;
     for (var i = 0; i < items.length; i++) {
@@ -565,17 +621,28 @@
     g.save();
     g.clip(path);
     var dark = (col[0] * 0.3 + col[1] * 0.59 + col[2] * 0.11) < 110;
-    var grd = g.createLinearGradient(0, top, 0, h);   // deeper water is a little deeper in colour
-    grd.addColorStop(0, css(mixc(col, WHITE, dark ? 0.12 : 0.3)));
-    grd.addColorStop(1, css(dark ? col : mixc(col, INK, 0.06)));
-    g.globalCompositeOperation = "multiply";            // the colour of the water...
-    g.globalAlpha = a * (dark ? 0.9 : 0.62);
-    g.fillStyle = grd;
-    g.fillRect(-2, top - 30 * b, w + 4, h - top + 32 * b);
-    g.globalCompositeOperation = "soft-light";          // ...and its glow, so it stays clear and bright
-    g.globalAlpha = a * (dark ? 0.5 : 1);
-    g.fillStyle = css(col);
-    g.fillRect(-2, top - 30 * b, w + 4, h - top + 32 * b);
+    if (o.layers) {                           // layered water: the layers tint the picture like a colour does
+      var R = this.layerPicture(t, u, sl);
+      g.imageSmoothingEnabled = true;
+      g.globalCompositeOperation = "multiply";
+      g.globalAlpha = a * 0.8;
+      g.drawImage(R.c, 0, 0, R.cw * R.q, R.ch * R.q);
+      g.globalCompositeOperation = "soft-light";
+      g.globalAlpha = a;
+      g.drawImage(R.c, 0, 0, R.cw * R.q, R.ch * R.q);
+    } else {
+      var grd = g.createLinearGradient(0, top, 0, h);   // deeper water is a little deeper in colour
+      grd.addColorStop(0, css(mixc(col, WHITE, dark ? 0.12 : 0.3)));
+      grd.addColorStop(1, css(dark ? col : mixc(col, INK, 0.06)));
+      g.globalCompositeOperation = "multiply";            // the colour of the water...
+      g.globalAlpha = a * (dark ? 0.9 : 0.62);
+      g.fillStyle = grd;
+      g.fillRect(-2, top - 30 * b, w + 4, h - top + 32 * b);
+      g.globalCompositeOperation = "soft-light";          // ...and its glow, so it stays clear and bright
+      g.globalAlpha = a * (dark ? 0.5 : 1);
+      g.fillStyle = css(col);
+      g.fillRect(-2, top - 30 * b, w + 4, h - top + 32 * b);
+    }
     if (o.shimmer) {                          // rippling light, two layers drifting past each other
       var Lv = min(1.5, o.lively / 50.0), tile = sh.caustic, sc = w / 4.2 / tile.width;
       var pat = g.createPattern(tile, "repeat");
