@@ -95,12 +95,13 @@
           base: J.base,
           items: J.items.map(function (it) {
             var o = pick(it, ["gl", "size", "behind", "x0", "y0", "ax", "ay", "m1", "m2", "p1", "p2", "flip0", "rot0", "spinK", "flash",
-                              "fs", "sway", "om", "sp", "tilt", "nflip", "gm", "gp", "gl8", "hp", "dim"]);
+                              "fs", "sway", "om", "sp", "tilt", "nflip", "gm", "gp", "gl8", "hp", "dim", "zs", "near", "na", "dz"]);
             var f = it.gl ? 4 : 2;              // (glitter is only a few pixels on a phone, sequins a few dozen)
             o.front = small(it.front, f); o.back = small(it.back, f); o.fl = small(it.fl, f); o.holo = small(it.holo, f);
+            o.bokeh = small(it.bokeh, 2);       // (depth of field: a round light, drawn big)
             return o;
           }),
-          bubbles: J.bubbles, bubble: small(sh.bubble), caustic: file(sh.caustic)
+          bubbles: J.bubbles, bubble: small(sh.bubble), caustic: file(sh.caustic), bokehUnit: C.BOKEH_UNIT
         } : null
       };
       var made = S.make();
