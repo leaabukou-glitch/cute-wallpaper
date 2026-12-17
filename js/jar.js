@@ -35,7 +35,7 @@
   C.JAR_PALETTES = Object.keys(PALETTES).concat(["Like the picture"]);
   C.JAR_DEFAULTS = { jar: false, water: true, water_col: "#8ccbff", water_str: 45, water_lvl: 90, shimmer: true,
                      glitter: 2, sequins: 2, shapes: "star,heart,moon,flower,dot,fish,butterfly,shell", palette: "Rainbow",
-                     settle: "sink", autoshake: true };
+                     settle: "sink", autoshake: true, dof: 0 };
 
   // ------------------------------------------------------------------ little pictures, drawn once
   function rgb(hex) { var n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
@@ -150,6 +150,29 @@
     }
     return c;
   }
+  // depth of field: a picture made soft (sd = how soft, in the picture's own pixels), with room around it for the blur
+  var canBlur = null;
+  function blurImage(img, sd) {
+    if (canBlur === null) canBlur = typeof canvas(1).getContext("2d").filter === "string";
+    if (!canBlur || !sd) return img;          // (a browser without canvas filters keeps it sharp)
+    var pad = Math.ceil(2.5 * sd), c = canvas(img.width + 2 * pad), g = c.getContext("2d");
+    g.filter = "blur(" + sd + "px)";
+    g.drawImage(img, pad, pad);
+    return c;
+  }
+  var BK = 3;                                // bokeh pictures are drawn big (BK times a sequin's), so their rim stays crisp
+  function bokehImage(col) {                 // a piece right in front of the camera: a round light with a brighter rim
+    var n = (SP + 2 * PAD) * BK, c = canvas(n), g = c.getContext("2d"), m = n / 2, r = m - 4 * BK;
+    var lc = mixc(col, WHITE, 0.2), rim = mixc(col, WHITE, 0.6);
+    var rg = g.createRadialGradient(m, m, 0, m, m, r);
+    rg.addColorStop(0, css(lc, 0.5)); rg.addColorStop(0.55, css(lc, 0.55)); rg.addColorStop(0.84, css(lc, 0.68));
+    rg.addColorStop(0.93, css(rim, 0.95)); rg.addColorStop(0.975, css(rim, 0.75)); rg.addColorStop(1, css(lc, 0));
+    g.fillStyle = rg;
+    g.beginPath(); g.arc(m, m, r, 0, TAU); g.fill();
+    return blurImage(c, 1.5);
+  }
+  var SOFT = { sequin: [0, 3, 6], glitter: [0, 10, 18] };   // how soft the pieces behind are (Soft, Dreamy)
+
   function bubbleImage() {
     var n = 48, c = canvas(n), g = c.getContext("2d"), r = n / 2 - 2;
     var rg = g.createRadialGradient(n / 2, n / 2, r * 0.55, n / 2, n / 2, r);
@@ -213,7 +236,7 @@
     var area = w * h / (1920.0 * 1080.0) / (base * base);
     var nSeq = o.jar ? Math.round([0, 18, 36, 64][o.sequins | 0] * area) : 0, nGl = o.jar ? Math.round([0, 120, 260, 460][o.glitter | 0] * area) : 0;
     var key = [w, h, D.seed, nSeq, nGl, o.settle, o.water, o.water_lvl].join("|");
-    var look = [key, o.shapes, o.palette].join("|");
+    var look = [key, o.shapes, o.palette, o.jar ? o.dof | 0 : 0].join("|");
     this.base = base;
     if (key !== this.key) {                  // (a shake in the middle carries on if the jar is just as big)
       var keep = this.cur && this.items.length === nSeq + nGl && this.key.split("|").slice(0, 2).join() === key.split("|").slice(0, 2).join();
@@ -271,21 +294,37 @@
     var kinds = String(o.shapes || "").split(",").filter(function (k) { return C.JAR_SHAPES.some(function (s) { return s[0] === k; }); });
     if (!kinds.length) kinds = ["dot"];
     var cols = this.palette(o.palette), rs = new C.PyRandom(D.seed * 271 + 3), cache = {};
-    function img(kind, ci, side) {
-      var k = kind + ci + side;
-      if (!cache[k]) cache[k] = sequinImage(kind, cols[ci], side);
+    var dof = o.jar ? clamp(o.dof | 0, 0, 2) : 0, rz = new C.PyRandom(D.seed * 389 + 17), near = 0;   // (depth: its own dice)
+    function img(kind, ci, side, lvl) {
+      var k = kind + ci + side + (lvl || "");
+      if (!cache[k]) cache[k] = lvl ? blurImage(img(kind, ci, side), SOFT[kind === "glitter" ? "glitter" : "sequin"][lvl]) : sequinImage(kind, cols[ci], side);
       return cache[k];
+    }
+    function flash(kind, lvl) {
+      var k = kind + (lvl || "");
+      if (!sh.flash[k]) sh.flash[k] = lvl ? blurImage(flash(kind), SOFT[kind === "glitter" ? "glitter" : "sequin"][lvl]) : sequinImage(kind, WHITE, "flash");
+      return sh.flash[k];
     }
     this.items.forEach(function (it) {
       var kind = it.gl ? "glitter" : kinds[rs.randrange(0, kinds.length)], ci = rs.randrange(0, cols.length);
+      var z = rz.random(), z2 = rz.random();
+      // depth of field: the stickers are in focus; pieces behind them are soft, a few right at the front glass are
+      // big round lights (bokeh)
+      it.near = dof > 0 && !it.behind && z < (it.gl ? [0, 0.035, 0.07] : [0, 0.08, 0.16])[dof];
+      var lvl = dof > 0 && it.behind ? dof : 0;
+      it.zs = it.near ? (it.gl ? 4.5 + 4 * z2 : 1.9 + 1.3 * z2) * (dof === 1 ? 0.8 : 1) : lvl ? 1 - 0.08 * lvl : 1;
+      it.na = it.near ? (it.gl ? 0.72 : 0.62) * (0.8 + 0.4 * z2) : 1;
+      it.dz = it.near ? 1 : lvl ? -0.5 * lvl : 0;     // (for the phone: near things shift more when it tilts)
+      if (it.near) near++;
       it.kind = kind;
-      it.front = img(kind, ci, "front");
-      it.back = img(kind, ci, "back");
-      if (!sh.flash[kind]) sh.flash[kind] = sequinImage(kind, WHITE, "flash");
+      it.front = img(kind, ci, "front", lvl);
+      it.back = img(kind, ci, "back", lvl);
+      it.fl = flash(kind, lvl);
       if (!it.gl && !sh.holo[kind]) sh.holo[kind] = sequinImage(kind, WHITE, "holo");
-      it.fl = sh.flash[kind];
-      it.holo = it.gl ? null : sh.holo[kind];
+      it.holo = it.gl || lvl ? null : sh.holo[kind];
+      it.bokeh = it.near ? (cache["bokeh" + ci] || (cache["bokeh" + ci] = bokehImage(cols[ci]))) : null;
     });
+    this.nearN = near;
   };
   J.palette = function (name) {
     if (PALETTES[name]) return PALETTES[name].map(rgb);
@@ -469,13 +508,13 @@
     var items = this.items, T = this.live.loopSeconds(), u = frac(t / T), Lv = this.live.opts.lively / 50.0;
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
-      if (it.behind !== behind) continue;
-      var st = this.state(it, i, t), cf = cos(st.flip), sx = max(it.gl ? 0.3 : 0.22, abs(cf)), k = it.size / SP;
+      if (it.behind !== behind || it.near) continue;
+      var st = this.state(it, i, t), cf = cos(st.flip), sx = max(it.gl ? 0.3 : 0.22, abs(cf)), k = it.size * it.zs / SP;
       var img = cf >= 0 ? it.front : it.back, c = cos(st.rot), s = sin(st.rot);
       var X = ox + st.x * S, Y = oy + st.y * S;
       g.setTransform(c * sx * k * S, s * sx * k * S, -s * k * S, c * k * S, X, Y);
       g.globalAlpha = it.dim;
-      var half = SP / 2 + PAD;
+      var half = img.width / 2;
       g.drawImage(img, -half, -half);
       if (it.holo && cf > 0) {                // the rainbow sheen moves as it turns
         var hv = 0.5 + 0.5 * sin(2 * st.flip + it.hp);
@@ -490,8 +529,25 @@
       if (fl > 0.02) {
         g.globalAlpha = min(1, fl * (it.gl ? 1 : 0.85));
         if (it.gl) g.setTransform(k * S * 1.15, 0, 0, k * S * 1.15, X, Y);
-        g.drawImage(it.fl, -half, -half);
+        g.drawImage(it.fl, -it.fl.width / 2, -it.fl.width / 2);
       }
+    }
+    g.globalAlpha = 1;
+  };
+  J.drawNear = function (g, t, S, ox, oy) {   // (depth of field) the pieces right at the front glass: soft round lights
+    var items = this.items, T = this.live.loopSeconds(), u = frac(t / T), Lv = this.live.opts.lively / 50.0;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!it.near) continue;
+      var st = this.state(it, i, t), img = it.bokeh, k = it.size * it.zs / (SP * BK), half = img.width / 2;
+      var fl = pow(max(0, cos(2 * (st.flip - it.flash))), 26) * st.moving;
+      if (it.gl8 && Lv > 0) {
+        var q = frac(it.gm * (it.gl ? 2 : 1) * u + it.gp), len = it.gl ? 0.022 : 0.03;
+        if (q < len) fl = max(fl, bump(q / len));
+      }
+      g.globalAlpha = min(1, it.na * (0.8 + 0.2 * abs(cos(st.flip))) + 0.3 * fl);   // brighter when it turns to the light
+      g.setTransform(k * S, 0, 0, k * S, ox + st.x * S, oy + st.y * S);
+      g.drawImage(img, -half, -half);
     }
     g.globalAlpha = 1;
   };
@@ -586,6 +642,7 @@
 
   J.drawFront = function (g, t, S, ox, oy) {
     if (this.items.length) this.drawItems(g, t, false, S, ox, oy);
+    if (this.nearN) this.drawNear(g, t, S, ox, oy);
   };
 
   // ------------------------------------------------------------------ shaking by hand

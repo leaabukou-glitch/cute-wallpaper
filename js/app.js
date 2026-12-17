@@ -579,6 +579,7 @@
       choice("Cute sequins", "sequins", [[0, "Off"], [1, "A few"], [2, "Some"], [3, "Lots"]], true),
       el("h3", { text: "Sequin shapes" }), shapes,
       choice("Glitter and sequin colours", "palette", C.JAR_PALETTES.map(function (n) { return [n, n]; }), true),
+      choice("Depth of field (like a camera)", "dof", [[0, "Off"], [1, "Soft"], [2, "Dreamy"]], true),
       choice("After a shake", "settle", [["sink", "It sinks slowly to the bottom"], ["float", "It keeps floating"]], true),
       lcheck("Shake by itself once a loop", "autoshake"),
       el("div", { class: "row gap wrap" }, [shake]),
