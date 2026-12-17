@@ -1,7 +1,8 @@
 /* live.js - the live wallpaper: the picture comes alive: cosy, gentle movement.
    Stickers bob, float, swim, flap, spin and blink; waves sway; bubbles, snow, petals or hearts drift by; glints twinkle
    and now and then a soft light sweeps over everything. Every movement repeats exactly after one loop, so a recorded
-   video loops without a jump. The layers come from CW.buildLive (engine.js), usually made in the worker. */
+   video loops without a jump. The layers come from CW.buildLive (engine.js), usually made in the worker.
+   The glitter jar (water, glitter, sequins and shaking) is in jar.js. */
 "use strict";
 (function (C) {
   var TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, abs = Math.abs, floor = Math.floor, min = Math.min, max = Math.max;
@@ -48,6 +49,7 @@
     this.pausedAt = 0;
     this.lastDraw = 0;
     this.fit = "cover";
+    this.jar = null;
     var self = this;
     this._tick = function (now) { self.tick(now); };
   }
@@ -75,13 +77,21 @@
     this.spark = canvasFor(D.spark);
     this.particleKinds = D.particles.map(function (p) { return { share: p.share, move: p.move, kind: p.kind, imgs: p.variants.map(canvasFor) }; });
     this.plan();
+    if (C.Jar) { if (!this.jar) this.jar = new C.Jar(this); this.jar.load(D); }
   };
 
   L.set = function (opts) {
     var old = this.opts;
     this.opts = Object.assign({}, old, opts);
     if (this.data && (old.particles !== this.opts.particles || old.speed !== this.opts.speed)) this.plan();
+    if (this.data && this.jar) this.jar.set(this.opts, old);
     if (!this.running && this.data) this.draw(this.time());
+  };
+  // a shake by hand: strength about 0.4 (a tap) to 1.4 (wild), dir -1 (to the left) to 1 (to the right)
+  L.shake = function (strength, dir) {
+    if (!this.data || !this.jar) return;
+    this.jar.shake(this.time(), strength === undefined ? 1 : strength, dir || 0, true);
+    if (!this.running) this.draw(this.time());
   };
 
   L.plan = function () {                     // the fixed plan of every movement (same design = same dance)
@@ -162,7 +172,7 @@
     var cv = this.canvas, ctx = this.ctx, W = cv.width, H = cv.height, w = D.w, h = D.h, o = this.opts;
     var S = this.fit === "cover" ? max(W / w, H / h) : min(W / w, H / h), ox = (W - w * S) / 2, oy = (H - h * S) / 2;
     var T = this.loopSeconds(), u = frac(t / T), Lv = o.lively / 50.0, still = Lv <= 0;
-    var target = ctx, split = D.split > 0 && !still;
+    var target = ctx, split = D.split > 0 && !still, jar = this.jar;
     if (split) {
       if (!this.scene || this.scene.width !== W || this.scene.height !== H) {
         this.scene = document.createElement("canvas"); this.scene.width = W; this.scene.height = H;
@@ -173,16 +183,23 @@
     var g = target;
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (ox > 0 || oy > 0) { g.fillStyle = "#000"; g.fillRect(0, 0, W, H); }
+    if (jar) {
+      jar.update(t);
+      var cam = jar.camera(t);                 // a shake by hand moves the whole jar for a moment
+      if (cam.z > 0) { var S2 = S * (1 + cam.z); ox += (-w * cam.z / 2 + cam.x * w) * S; oy += (-h * cam.z / 2 + cam.y * h) * S; S = S2; }
+    }
     g.setTransform(S, 0, 0, S, ox, oy);
     g.imageSmoothingEnabled = true;
     g.drawImage(this.grad, 0, 0, w, h);
     this.drawWaves(g, u, Lv, w, h);
     if (this.under) g.drawImage(this.under.c, this.under.x, this.under.y);
+    if (jar) { jar.drawBehind(g, t, S, ox, oy); g.setTransform(S, 0, 0, S, ox, oy); }
     this.drawParticles(g, u, Lv, w, h, S, ox, oy);
     this.drawSprites(g, u, t, Lv, S, ox, oy);
     g.setTransform(S, 0, 0, S, ox, oy);
     if (this.sheen) g.drawImage(this.sheen.c, this.sheen.x, this.sheen.y);
     this.drawTwinkles(g, u, Lv, S, ox, oy);
+    if (jar && o.jar) { jar.drawWater(g, t, S, ox, oy); jar.drawFront(g, t, S, ox, oy); }
     g.setTransform(S, 0, 0, S, ox, oy);
     if (o.sweep && !still) this.drawSweep(g, u, w, h);
     if (this.shoot && !still) this.drawShootingStar(g, u, w);
@@ -243,7 +260,7 @@
   };
 
   L.drawSprites = function (g, u, t, Lv, S, ox, oy) {
-    var o = this.opts, T = this.loopSeconds(), blinkLen = 0.14 / T;
+    var o = this.opts, T = this.loopSeconds(), blinkLen = 0.14 / T, jar = this.jar && this.jar.shakes.length ? this.jar : null;
     for (var i = 0; i < this.sprites.length; i++) {
       var sp = this.sprites[i], s = sp.s * (sp.big ? 1 : 0.8), A = Lv, m = sp.m, w1 = TAU * m * u + sp.ph, w2 = TAU * sp.m2 * u + sp.ph2;
       var dx = 0, dy = 0, rot = 0, sx = 1, sy = 1, py = 0, b, q;
@@ -285,6 +302,10 @@
         case "rock": rot = 0.09 * A * sin(w1); dy = 0.04 * s * A * sin(w2); break;
         case "squish": dy = 0.05 * s * A * sin(w1); sy = 1 + 0.035 * A * sin(w2 * 2); sx = 1 - 0.03 * A * sin(w2 * 2); py = 0.8 * s; break;
         default: dy = 0.07 * s * A * sin(w1); rot = 0.035 * A * sin(w2);
+      }
+      if (jar) {                             // the jar was shaken: a springy wiggle
+        var wg = jar.wiggle(t, i, s);
+        dx += wg.dx; dy += wg.dy; rot += wg.rot; sx *= 1 + wg.sq; sy *= 1 - wg.sq;
       }
       var img = sp.img;
       if (o.blink && sp.blinkImg && A > 0) {

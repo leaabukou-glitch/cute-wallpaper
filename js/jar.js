@@ -1,0 +1,651 @@
+/* jar.js - the glitter jar for the live wallpaper: coloured water with a softly rippling surface and shimmering light,
+   glitter and cute holo sequins (stars, hearts, moons, flowers, dots, fish, butterflies, shells) that flutter down like
+   falling leaves and settle on the bottom (or keep floating), bubbles, and a shake that stirs it all up again.
+   Shake it with the mouse (wiggle it fast, or click), a finger, the space bar, by shaking the phone - or let it shake
+   itself once a loop. Every movement is worked out from the time since the last shake, so a recorded loop (which
+   starts with a shake and ends with everything settled) still repeats without a jump. Drawing only, in the page. */
+"use strict";
+(function (C) {
+  var TAU = Math.PI * 2, PI = Math.PI, sin = Math.sin, cos = Math.cos, abs = Math.abs, floor = Math.floor;
+  var min = Math.min, max = Math.max, exp = Math.exp, pow = Math.pow, sqrt = Math.sqrt;
+  function frac(x) { return x - floor(x); }
+  function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
+  function bounce(x, a, b, room, f) {         // past an edge: back in by part of how far it went over
+    if (x < a) x = a + min(a - x, room) * f;
+    else if (x > b) x = b - min(x - b, room) * f;
+    return clamp(x, a, b);
+  }
+  function smooth(x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+  function easeOut(x) { x = clamp(x, 0, 1); return 1 - (1 - x) * (1 - x) * (1 - x); }
+  function bump(t) { return t <= 0 || t >= 1 ? 0 : sin(PI * t); }
+  function fall(p) { return p - 0.85 * sin(TAU * p) / TAU; }      // a steady sink that starts and stops softly
+  function edges(p, a, b) { return smooth(p / a) * smooth((1 - p) / b); }
+
+  C.WATER_COLOURS = [["Clear", "#ebf5ff"], ["Pink", "#ff9ed1"], ["Lavender", "#c79eff"], ["Mint", "#8cf2d1"],
+                     ["Sky blue", "#8ccbff"], ["Peach", "#ffc799"], ["Gold", "#ffdb73"], ["Night", "#38297a"]];
+  C.JAR_SHAPES = [["star", "Stars"], ["heart", "Hearts"], ["moon", "Moons"], ["flower", "Flowers"], ["dot", "Dots"],
+                  ["fish", "Fish"], ["butterfly", "Butterflies"], ["shell", "Shells"]];
+  var PALETTES = {
+    "Rainbow": ["#ff6eaa", "#ffcd50", "#6ee6be", "#6eb4ff", "#be8cff", "#ff8c6e", "#ebebf5"],
+    "Pink and gold": ["#ff78af", "#ffaacd", "#ffd25f", "#f5b946", "#ffebf5", "#ff5f96"],
+    "Ocean": ["#5ad7e6", "#3caadc", "#82f0d2", "#6e8cff", "#e1f0fa", "#aafff0"],
+    "Galaxy": ["#965aff", "#eb5ad2", "#5078ff", "#e6e6ff", "#ffd76e", "#6e46c8"],
+    "Gold and silver": ["#ffd76e", "#f5c046", "#ffe9a8", "#e8ecf4", "#c9d1e0", "#fff6dc"]
+  };
+  C.JAR_PALETTES = Object.keys(PALETTES).concat(["Like the picture"]);
+  C.JAR_DEFAULTS = { jar: false, water: true, water_col: "#8ccbff", water_str: 45, water_lvl: 90, shimmer: true,
+                     glitter: 2, sequins: 2, shapes: "star,heart,moon,flower,dot,fish,butterfly,shell", palette: "Rainbow",
+                     settle: "sink", autoshake: true };
+
+  // ------------------------------------------------------------------ little pictures, drawn once
+  function rgb(hex) { var n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  function css(c, a) { return "rgba(" + Math.round(c[0]) + "," + Math.round(c[1]) + "," + Math.round(c[2]) + "," + (a === undefined ? 1 : a) + ")"; }
+  function mixc(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  var WHITE = [255, 255, 255], INK = [70, 40, 80];
+
+  function shapePath(kind) {                 // a shape around (0, 0), about 1 across each way
+    var p = new Path2D(), i, a;
+    switch (kind) {
+      case "star":
+        for (i = 0; i < 10; i++) { a = -PI / 2 + i * PI / 5; var r = i % 2 ? 0.46 : 0.95; p[i ? "lineTo" : "moveTo"](r * cos(a), r * sin(a) + 0.06); }
+        p.closePath(); break;
+      case "heart":
+        for (i = 0; i <= 48; i++) {
+          a = i / 48 * TAU;
+          var hx = 16 * pow(sin(a), 3), hy = -(13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a));
+          p[i ? "lineTo" : "moveTo"](hx / 17.5, hy / 17.5 + 0.08);
+        }
+        p.closePath(); break;
+      case "moon":
+        p.arc(0, 0, 0.9, -PI * 0.62, PI * 0.62, true);
+        p.arc(0.42, -0.2, 0.74, PI * 0.47, -PI * 0.7, false);
+        p.closePath(); break;
+      case "flower":
+        for (i = 0; i < 5; i++) { a = -PI / 2 + i * TAU / 5; p.moveTo(0.5 * cos(a) + 0.42, 0.5 * sin(a)); p.arc(0.5 * cos(a), 0.5 * sin(a), 0.42, 0, TAU); }
+        break;
+      case "dot": p.arc(0, 0, 0.82, 0, TAU); break;
+      case "fish":
+        p.ellipse(-0.12, 0, 0.62, 0.42, 0, 0, TAU);
+        p.moveTo(0.38, 0); p.lineTo(0.95, -0.42); p.quadraticCurveTo(0.8, 0, 0.95, 0.42); p.closePath(); break;
+      case "butterfly":
+        p.ellipse(-0.42, -0.3, 0.42, 0.36, -0.5, 0, TAU); p.ellipse(0.42, -0.3, 0.42, 0.36, 0.5, 0, TAU);
+        p.ellipse(-0.3, 0.38, 0.3, 0.26, 0.6, 0, TAU); p.ellipse(0.3, 0.38, 0.3, 0.26, -0.6, 0, TAU);
+        p.ellipse(0, 0.05, 0.1, 0.5, 0, 0, TAU); break;
+      case "shell":
+        p.moveTo(0, 0.82);
+        for (i = 0; i <= 6; i++) {
+          a = PI + i * PI / 6;
+          var nx = 0.92 * cos(a), ny = 0.1 + 0.82 * sin(a), pa = PI + (i - 0.5) * PI / 6;
+          if (i) p.quadraticCurveTo(1.05 * cos(pa), 0.1 + 0.95 * sin(pa), nx, ny); else p.lineTo(nx, ny);
+        }
+        p.closePath(); break;
+      default: p.arc(0, 0, 0.9, 0, TAU);   // glitter: a little hexagon is drawn below
+    }
+    return p;
+  }
+  function hexPath() {
+    var p = new Path2D();
+    for (var i = 0; i < 6; i++) { var a = i * PI / 3 + PI / 6; p[i ? "lineTo" : "moveTo"](0.95 * cos(a), 0.95 * sin(a)); }
+    p.closePath();
+    return p;
+  }
+  var SP = 64, PAD = 10;                     // sequin pictures: 64 pixels across (+ room for a glow)
+  function canvas(n) { var c = document.createElement("canvas"); c.width = c.height = n; return c; }
+  function details(g, kind, col) {           // the little lines that make a shape cute
+    g.lineCap = "round"; g.lineJoin = "round";
+    if (kind === "dot") {                     // a sequin has a hole in the middle
+      g.globalCompositeOperation = "destination-out";
+      g.beginPath(); g.arc(0, 0, 0.17, 0, TAU); g.fill();
+      g.globalCompositeOperation = "source-over";
+    } else if (kind === "flower") {
+      g.fillStyle = css(mixc(col, [255, 225, 120], 0.75));
+      g.beginPath(); g.arc(0, 0, 0.27, 0, TAU); g.fill();
+    } else if (kind === "fish") {
+      g.fillStyle = css(INK, 0.8);
+      g.beginPath(); g.arc(-0.42, -0.07, 0.085, 0, TAU); g.fill();
+      g.strokeStyle = css(WHITE, 0.6); g.lineWidth = 0.06;
+      g.beginPath(); g.arc(0.02, 0, 0.3, -0.9, 0.9); g.stroke();
+    } else if (kind === "shell") {
+      g.strokeStyle = css(mixc(col, INK, 0.35), 0.55); g.lineWidth = 0.06;
+      for (var i = 1; i < 6; i++) { var a = PI + i * PI / 6; g.beginPath(); g.moveTo(0, 0.72); g.lineTo(0.78 * cos(a), 0.1 + 0.7 * sin(a)); g.stroke(); }
+    } else if (kind === "butterfly") {
+      g.strokeStyle = css(mixc(col, INK, 0.5), 0.8); g.lineWidth = 0.07;
+      g.beginPath(); g.moveTo(-0.05, -0.42); g.quadraticCurveTo(-0.12, -0.7, -0.28, -0.78); g.moveTo(0.05, -0.42); g.quadraticCurveTo(0.12, -0.7, 0.28, -0.78); g.stroke();
+    }
+  }
+  function sequinImage(kind, col, side) {    // side: "front" (shiny colour), "back" (pale silver), "flash" (white glow), "holo"
+    var c = canvas(SP + 2 * PAD), g = c.getContext("2d"), r = SP / 2, path = kind === "glitter" ? hexPath() : shapePath(kind);
+    g.translate(r + PAD, r + PAD);
+    g.scale(r, r);
+    if (side === "flash") {
+      g.shadowColor = "rgba(255,255,255,0.9)"; g.shadowBlur = PAD * 0.9;
+      g.fillStyle = "rgba(255,255,255,0.95)";
+      g.fill(path);
+      return c;
+    }
+    if (side === "holo") {
+      var hg = g.createLinearGradient(-1, -1, 1, 1);
+      ["#ff8fd0", "#ffe58a", "#8ff5c8", "#8fc8ff", "#d29bff", "#ff8fd0"].forEach(function (s, i) { hg.addColorStop(i / 5, s); });
+      g.fillStyle = hg;
+      g.fill(path);
+      details(g, kind, col);
+      return c;
+    }
+    var base = side === "back" ? mixc(col, [232, 236, 246], 0.72) : col;
+    var lg = g.createLinearGradient(-0.8, -0.9, 0.7, 0.9);
+    lg.addColorStop(0, css(mixc(base, WHITE, 0.62)));
+    lg.addColorStop(0.45, css(base));
+    lg.addColorStop(1, css(mixc(base, INK, 0.16)));
+    g.fillStyle = lg;
+    g.fill(path);
+    if (kind === "star") { g.lineJoin = "round"; g.strokeStyle = lg; g.lineWidth = 0.2; g.stroke(path); }   // a plump star
+    details(g, kind, base);
+    if (kind !== "glitter") {
+      g.save(); g.clip(path);
+      g.strokeStyle = css(WHITE, 0.55); g.lineWidth = 0.13;
+      if (kind !== "flower" && kind !== "butterfly") g.stroke(path);   // (their parts overlap: no rim inside)
+      g.fillStyle = css(WHITE, 0.6);
+      g.beginPath(); g.ellipse(-0.32, -0.38, 0.2, 0.11, -0.6, 0, TAU); g.fill();
+      g.restore();
+    }
+    return c;
+  }
+  function bubbleImage() {
+    var n = 48, c = canvas(n), g = c.getContext("2d"), r = n / 2 - 2;
+    var rg = g.createRadialGradient(n / 2, n / 2, r * 0.55, n / 2, n / 2, r);
+    rg.addColorStop(0, "rgba(255,255,255,0.04)"); rg.addColorStop(0.8, "rgba(255,255,255,0.22)"); rg.addColorStop(1, "rgba(255,255,255,0.75)");
+    g.fillStyle = rg;
+    g.beginPath(); g.arc(n / 2, n / 2, r, 0, TAU); g.fill();
+    g.strokeStyle = "rgba(255,255,255,0.85)"; g.lineWidth = 2.2; g.lineCap = "round";
+    g.beginPath(); g.arc(n / 2, n / 2, r * 0.68, PI * 1.08, PI * 1.42); g.stroke();
+    g.fillStyle = "rgba(255,255,255,0.9)";
+    g.beginPath(); g.arc(n / 2 + r * 0.38, n / 2 + r * 0.42, r * 0.08, 0, TAU); g.fill();
+    return c;
+  }
+  function causticImage() {                  // a tile of rippling light that repeats seamlessly
+    var n = 192, c = canvas(n), g = c.getContext("2d"), d = g.createImageData(n, n), px = d.data;
+    for (var y = 0; y < n; y++) {
+      for (var x = 0; x < n; x++) {
+        var X = TAU * x / n, Y = TAU * y / n;
+        var wx = X + 0.9 * sin(Y * 2 + 0.7 * sin(X * 3)), wy = Y + 0.9 * sin(X * 2 + 1.3);
+        var s = sin(wx * 2 + wy) + sin(wy * 3 - wx + 1.7) + sin(wx * 3 + wy * 2 + 4.1);
+        var v = exp(-s * s * 3.2) + 0.55 * exp(-pow(s - 1.6, 2) * 6);
+        var o = 4 * (y * n + x);
+        px[o] = px[o + 1] = px[o + 2] = 255;
+        px[o + 3] = Math.round(255 * min(1, v * v));
+      }
+    }
+    g.putImageData(d, 0, 0);
+    return c;
+  }
+  var shared = null;                         // pictures every jar uses (made the first time one is needed)
+  function sharedImages() {
+    if (!shared) shared = { bubble: bubbleImage(), caustic: causticImage(), flash: {}, holo: {} };
+    return shared;
+  }
+
+  // ------------------------------------------------------------------ the jar
+  function Jar(live) {
+    this.live = live;
+    this.items = [];
+    this.cur = null;                          // the latest shake: where everything flies and how it settles again
+    this.shakes = [];                         // recent shakes (for the bubbles, the slosh and the wiggles)
+    this.autoK = -1;
+    this.lastT = 0;
+    this.key = "";
+    this.look = "";
+  }
+  var J = Jar.prototype;
+
+  J.load = function (D) { this.D = D; this.plan(); };
+
+  J.set = function (o, old) {
+    var D = this.D;
+    if (!D) return;
+    if (old && old.speed !== o.speed) this.autoK = floor(this.live.time() / this.live.loopSeconds());
+    this.plan();
+  };
+
+  // where everything rests and how it moves - the same design gives the same jar
+  J.plan = function () {
+    var D = this.D, o = this.live.opts, w = D.w, h = D.h, base = min(w / 1920.0, h / 1080.0);
+    var area = w * h / (1920.0 * 1080.0) / (base * base);
+    var nSeq = o.jar ? Math.round([0, 18, 36, 64][o.sequins | 0] * area) : 0, nGl = o.jar ? Math.round([0, 120, 260, 460][o.glitter | 0] * area) : 0;
+    var key = [w, h, D.seed, nSeq, nGl, o.settle, o.water, o.water_lvl].join("|");
+    var look = [key, o.shapes, o.palette].join("|");
+    this.base = base;
+    if (key !== this.key) {                  // (a shake in the middle carries on if the jar is just as big)
+      var keep = this.cur && this.items.length === nSeq + nGl && this.key.split("|").slice(0, 2).join() === key.split("|").slice(0, 2).join();
+      this.key = key;
+      this.look = "";
+      this.makeItems(nSeq, nGl);
+      if (!keep) this.replay();
+    }
+    if (look !== this.look) { this.look = look; this.paint(); }
+  };
+
+  J.surfaceLevel = function () {             // the water's resting surface (y), or -1 with no surface
+    var o = this.live.opts, h = this.D.h;
+    return o.jar && o.water && o.water_lvl < 100 ? h * (1 - o.water_lvl / 100) : -1;
+  };
+  J.topLimit = function () {
+    var s = this.surfaceLevel(), h = this.D.h;
+    return s >= 0 ? s + 0.035 * h : 0.03 * h;
+  };
+
+  J.makeItems = function (nSeq, nGl) {
+    var D = this.D, w = D.w, h = D.h, b = this.base, items = [], o = this.live.opts, float = o.settle === "float";
+    var top = this.topLimit(), r = new C.PyRandom(D.seed * 7919 + 11);
+    for (var i = 0; i < nSeq + nGl; i++) {
+      var gl = i >= nSeq, size = gl ? r.uniform(4, 8) * b : r.uniform(34, 58) * b;
+      var it = { gl: gl, size: size, behind: r.random() < (gl ? 0.4 : 0.3), x0: r.uniform(0.02, 0.98) * w };
+      it.y0 = gl ? h - size * 0.4 - 0.028 * h * pow(r.random(), 1.6) : h - size * 0.45 - 0.04 * h * pow(r.random(), 1.6);
+      it.fy = r.uniform(top + 0.02 * h, h - 0.03 * h);         // where it hovers when it keeps floating
+      it.ax = r.uniform(0.008, 0.03) * w; it.ay = r.uniform(0.006, 0.025) * h;
+      it.m1 = r.choice([1, 2]); it.m2 = r.choice([1, 2, 3]); it.p1 = r.uniform(0, TAU); it.p2 = r.uniform(0, TAU);
+      it.flip0 = r.uniform(0.25, 1.05) * r.choice([-1, 1]);     // lying on the bottom, still showing its face
+      it.rot0 = gl ? r.uniform(0, TAU) : r.uniform(-0.6, 0.6);
+      it.spinK = r.choice([1, 1, 2]);                            // whole turns per loop while floating
+      it.flash = it.flip0 + r.uniform(0.7, 1.1) * r.choice([-1, 1]);
+      it.fs = gl ? r.uniform(0.36, 0.62) : r.uniform(0.48, 0.78); // how long a fall from the top takes (part of a loop)
+      it.sway = (gl ? r.uniform(5, 14) : r.uniform(22, 46)) * b; it.om = TAU * r.uniform(0.22, 0.45); it.sp = r.uniform(0, TAU);
+      it.tilt = gl ? 0 : r.uniform(0.25, 0.5);
+      it.nflip = gl ? r.choice([3, 4, 5, 6, 8]) : r.choice([1, 2, 2, 3]);
+      it.gm = r.choice([1, 2, 3]); it.gp = r.random(); it.gl8 = r.random() < (gl ? 0.35 : 0.45);
+      it.hp = r.uniform(0, TAU);
+      it.dim = it.behind ? 0.82 : 1;
+      items.push(it);
+    }
+    if (float) items.forEach(function (it) { it.y0 = it.fy; });
+    this.items = items;
+    // bubbles that keep rising through the water
+    var rb = new C.PyRandom(D.seed * 503 + 7), nb = o.jar && o.water ? Math.round(7 * area(w, h, b)) : 0;
+    this.bubbles = [];
+    for (i = 0; i < nb; i++) this.bubbles.push({ x: rb.uniform(0.04, 0.96) * w, s: rb.uniform(7, 17) * b, n: rb.choice([1, 2]), p: rb.random(), m: rb.choice([2, 3, 4]), ph: rb.uniform(0, TAU) });
+  };
+  function area(w, h, b) { return w * h / (1920.0 * 1080.0) / (b * b); }
+
+  J.paint = function () {                    // shapes and colours (a separate dice, so they never move anything)
+    var o = this.live.opts, D = this.D, sh = sharedImages();
+    var kinds = String(o.shapes || "").split(",").filter(function (k) { return C.JAR_SHAPES.some(function (s) { return s[0] === k; }); });
+    if (!kinds.length) kinds = ["dot"];
+    var cols = this.palette(o.palette), rs = new C.PyRandom(D.seed * 271 + 3), cache = {};
+    function img(kind, ci, side) {
+      var k = kind + ci + side;
+      if (!cache[k]) cache[k] = sequinImage(kind, cols[ci], side);
+      return cache[k];
+    }
+    this.items.forEach(function (it) {
+      var kind = it.gl ? "glitter" : kinds[rs.randrange(0, kinds.length)], ci = rs.randrange(0, cols.length);
+      it.kind = kind;
+      it.front = img(kind, ci, "front");
+      it.back = img(kind, ci, "back");
+      if (!sh.flash[kind]) sh.flash[kind] = sequinImage(kind, WHITE, "flash");
+      if (!it.gl && !sh.holo[kind]) sh.holo[kind] = sequinImage(kind, WHITE, "holo");
+      it.fl = sh.flash[kind];
+      it.holo = it.gl ? null : sh.holo[kind];
+    });
+  };
+  J.palette = function (name) {
+    if (PALETTES[name]) return PALETTES[name].map(rgb);
+    var D = this.D, out = [];                 // like the picture: its own colours, a little brighter
+    [0.12, 0.38, 0.62, 0.88].forEach(function (f) {
+      var c = D.gradient[Math.min(D.h - 1, floor(f * D.h))], hsv = rgbToHsv(c);
+      out.push(hsvRgb(hsv[0], max(0.35, hsv[1]), max(0.86, hsv[2])));
+    });
+    out.push([255, 255, 255], [255, 226, 140]);
+    return out;
+  };
+  function rgbToHsv(c) {
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = max(r, g, b), mn = min(r, g, b), d = mx - mn, hh = 0;
+    if (d) hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [(hh / 6 + 1) % 1, mx ? d / mx : 0, mx];
+  }
+  function hsvRgb(hh, s, v) { var c = C.hsvToRgb(hh, s, v); return [255 * c[0], 255 * c[1], 255 * c[2]]; }
+
+  // ------------------------------------------------------------------ shaking
+  // strength about 0.4 (a tap) to 1.4 (a wild shake); dir -1 to 1 = which way the jar was pushed
+  J.shake = function (t, strength, dir, byHand) {
+    this.update(t);
+    this.addShake(t, strength, dir, byHand, byHand ? Math.floor(Math.random() * 1e9) : this.D.seed * 31 + 1);
+  };
+  J.addShake = function (t, s, dir, byHand, seed) {
+    var D = this.D, w = D.w, h = D.h, o = this.live.opts, r = new C.PyRandom(seed);
+    this.cur = this.flight(t, s, dir, r);
+    var nb = o.jar && o.water ? Math.round((byHand ? 16 : 9) * s * area(w, h, this.base)) : 0, bubbles = [];
+    for (var i = 0; i < nb; i++) bubbles.push({ x: r.uniform(0.04, 0.96) * w, y: h - r.uniform(0.02, 0.6) * h, d: r.uniform(0, 0.5), s: r.uniform(5, 14) * this.base,
+                                                v: r.uniform(0.1, 0.22) * h, ph: r.uniform(0, TAU) });
+    this.shakes.push({ t: t, s: s, dir: dir || r.choice([-1, 1]) * 0.3, dir0: dir, seed: seed, byHand: byHand, bubbles: bubbles, ph: r.uniform(0, TAU) });
+    if (this.shakes.length > 12) this.shakes.shift();
+  };
+  J.replay = function () {                    // the jar was made again (a new size): the last shake carries on
+    var last = this.shakes[this.shakes.length - 1];
+    this.cur = null;
+    if (last && this.items.length && this.lastT - last.t < this.live.loopSeconds()) this.cur = this.flight(last.t, last.s, last.dir0, new C.PyRandom(last.seed));
+  };
+  // where every item flies after a shake at time t, and how long it takes to settle again
+  J.flight = function (t, s, dir, r) {
+    var D = this.D, w = D.w, h = D.h, T = this.live.loopSeconds(), o = this.live.opts, float = o.settle === "float";
+    var top = this.topLimit(), items = this.items, n = items.length, rec = { t: t, n: n };
+    var L = new Float64Array(n * 4), P = new Float64Array(n * 2), rise = new Float64Array(n), dur = new Float64Array(n), nf = new Float64Array(n);
+    for (var i = 0; i < n; i++) {
+      var it = items[i], st = this.state(it, i, t);
+      L[4 * i] = st.ox; L[4 * i + 1] = st.oy; L[4 * i + 2] = st.of; L[4 * i + 3] = st.or;
+      var hx = st.x - st.ox, hy = st.y - st.oy, k = s * r.uniform(0.3, 1.05);
+      var f1 = r.uniform(0.3, 1), f2 = r.uniform(0.3, 1);       // (thrown too far: bounces back, so they never line up at an edge)
+      var px = bounce(st.x + s * (r.uniform(-0.17, 0.17) * w + dir * r.uniform(0, 0.12) * w), 0.015 * w, 0.985 * w, 0.25 * w, f1);
+      var py;
+      if (float) py = bounce(st.y + s * r.uniform(-0.26, 0.2) * h, top, h - 0.02 * h, 0.3 * (h - top), f2);
+      else py = bounce(st.y - k * (it.y0 - top) - r.uniform(0, 0.04) * h, top, it.y0 - 0.01 * h, 0.35 * (it.y0 - top), f2);
+      P[2 * i] = px - hx; P[2 * i + 1] = py - hy;
+      rise[i] = r.uniform(0.3, 0.7);
+      if (float) dur[i] = r.uniform(0.32, 0.55) * T;
+      else dur[i] = max(0.6, (it.y0 - py) / ((it.y0 - top) / (it.fs * T)));
+      nf[i] = it.nflip + (s > 0.9 ? 1 : 0);
+    }
+    rec.L = L; rec.P = P; rec.rise = rise; rec.dur = dur; rec.nf = nf; rec.float = float;
+    return rec;
+  };
+
+  // called every frame before drawing: the jar shakes itself once a loop (when asked), and time can jump back
+  J.update = function (t) {
+    var T = this.live.loopSeconds(), o = this.live.opts;
+    if (t < this.lastT - 0.05) {               // started again from the beginning (a new recording)
+      this.cur = null; this.shakes = []; this.autoK = -1;
+    }
+    this.lastT = t;
+    if (!o.jar || !o.autoshake || o.lively <= 0) { this.autoK = floor(t / T); return; }
+    var k = floor(t / T);
+    if (k > this.autoK) {
+      this.autoK = k;
+      var at = k * T;
+      if (t - at < 0.85 * T) {                  // the same gentle stir every loop (so a video repeats exactly)
+        this.cur = this.cur && this.settledBy(at) ? null : this.cur;
+        this.addShake(at, 0.75, 0, false, this.D.seed * 31 + 1);
+      }
+    }
+  };
+  J.settledBy = function (t) {
+    var c = this.cur;
+    if (!c) return true;
+    for (var i = 0; i < c.n; i++) if (t < c.t + c.rise[i] + c.dur[i]) return false;
+    return true;
+  };
+
+  // where one item is at time t: its resting / floating home plus how far the last shake still carries it
+  J.state = function (it, i, t) {
+    var o = this.live.opts, T = this.live.loopSeconds(), u = frac(t / T), Lv = min(1.5, o.lively / 50.0), c = this.cur;
+    var float = o.settle === "float", hx = it.x0, hy = it.y0, hf = it.flip0, hr = it.rot0;
+    if (float) {
+      hx += it.ax * Lv * sin(TAU * it.m1 * u + it.p1);
+      hy += it.ay * Lv * sin(TAU * it.m2 * u + it.p2);
+      hf += TAU * it.spinK * u;
+      hr += 0.35 * Lv * sin(TAU * it.m1 * u + it.p2);
+    }
+    var ox = 0, oy = 0, of = 0, or = 0, moving = 0;
+    if (c && i < c.n && t >= c.t) {
+      var tau = t - c.t, rise = c.rise[i], dur = c.dur[i], all = rise + dur;
+      if (tau < all) {
+        var L = c.L, P = c.P, lx = L[4 * i], ly = L[4 * i + 1], lf = L[4 * i + 2], lr = L[4 * i + 3];
+        var px = P[2 * i], py = P[2 * i + 1];
+        if (tau < rise) {
+          var q = easeOut(tau / rise);
+          ox = lx + (px - lx) * q; oy = ly + (py - ly) * q;
+        } else {
+          var p = (tau - rise) / dur, f = c.float ? smooth(p) : fall(p), e = edges(p, 0.08, 0.12), wave = sin(it.om * (tau - rise) + it.sp);
+          ox = px * (1 - smooth(p)) + it.sway * e * wave;
+          oy = py * (1 - f);
+          if (it.gl) { ox += it.sway * e * cos(it.om * 1.7 * (tau - rise) + it.sp); oy += it.sway * 0.6 * e * sin(it.om * 1.7 * (tau - rise) + it.sp); }
+          or = it.tilt * e * cos(it.om * (tau - rise) + it.sp);
+        }
+        var g = tau / all, spin = TAU * c.nf[i];
+        of = lf + (spin - lf) * easeOut(g);                     // whole flips, so it lands showing the same face
+        or += lr * (1 - smooth(g));
+        moving = 1 - smooth((g - 0.85) / 0.15);
+      }
+    }
+    return { x: hx + ox, y: hy + oy, flip: hf + of, rot: hr + or, ox: ox, oy: oy, of: of % TAU, or: or, moving: moving };
+  };
+
+  // the jar's shakes move the stickers too: a springy wiggle that fades (summed over the recent shakes)
+  J.wiggle = function (t, i, s) {
+    var dx = 0, dy = 0, rot = 0, sq = 0, T = this.live.loopSeconds(), win = 0.55 * T;
+    for (var k = 0; k < this.shakes.length; k++) {
+      var sk = this.shakes[k], tau = t - sk.t;
+      if (tau < 0 || tau > win) continue;
+      var a = sk.s * (sk.byHand ? 1 : 0.55) * exp(-tau / 0.55) * (1 - smooth((tau - 0.4 * win) / (0.6 * win)));
+      var f = 1.7 + 0.35 * ((i * 7) % 5) / 4, ph = i * 1.9 + sk.ph, wv = sin(TAU * f * tau);   // every wiggle starts from rest
+      dx += a * 0.07 * s * (sk.dir + 0.35 * sin(ph)) * wv;
+      dy += a * 0.05 * s * cos(ph) * sin(TAU * f * 1.3 * tau);
+      rot += a * 0.09 * sin(ph + 1) * wv;
+      sq += a * 0.06 * sin(TAU * f * 2 * tau);
+    }
+    return { dx: dx, dy: dy, rot: rot, sq: max(-0.12, min(0.12, sq)) };
+  };
+  J.camera = function (t) {                   // a shake by hand moves the whole jar for a moment
+    var x = 0, y = 0, z = 0;
+    for (var k = 0; k < this.shakes.length; k++) {
+      var sk = this.shakes[k], tau = t - sk.t;
+      if (!sk.byHand || tau < 0 || tau > 1.6) continue;
+      var a = sk.s * exp(-tau / 0.22) * (1 - smooth((tau - 1.0) / 0.6)), up = 1 - exp(-tau / 0.03);
+      x += a * 0.006 * (sk.dir || 0.4) * sin(TAU * 4.5 * tau);
+      y += a * 0.004 * sin(TAU * 5.5 * tau);
+      z = max(z, a * up * 0.012);
+    }
+    return { x: max(-0.01, min(0.01, x)), y: max(-0.008, min(0.008, y)), z: min(0.016, z) };
+  };
+  J.slosh = function (t) {                    // how much the surface tilts and ripples after shakes
+    var tilt = 0, rips = [], T = this.live.loopSeconds(), win = 0.6 * T;
+    for (var k = 0; k < this.shakes.length; k++) {
+      var sk = this.shakes[k], tau = t - sk.t;
+      if (tau < 0 || tau > win) continue;
+      var e = sk.s * exp(-tau / 1.5) * (1 - smooth((tau - 0.4 * win) / (0.6 * win)));
+      tilt += e * 0.05 * (sk.dir || 0.5) * sin(TAU * tau / 1.6);
+      rips.push([min(1, e) * (1 - exp(-tau / 0.15)), tau]);
+    }
+    return { tilt: max(-0.09, min(0.09, tilt)), rips: rips };
+  };
+
+  // ------------------------------------------------------------------ drawing
+  J.surfaceY = function (x, t, u, sl) {
+    var D = this.D, w = D.w, h = D.h, L = this.surfaceLevel(), b = this.base, Lv = min(1.5, this.live.opts.lively / 50.0);
+    var y = L + sl.tilt * (x - w / 2) + (4 + 3 * Lv) * b * sin(TAU * x / (w * 0.37) + TAU * u * 2 + 0.6)
+      + 2.5 * b * Lv * sin(TAU * x / (w * 0.13) - TAU * u * 5);
+    for (var k = 0; k < sl.rips.length; k++) y += 7 * b * sl.rips[k][0] * sin(TAU * x / (w * 0.21) - TAU * 0.9 * sl.rips[k][1]);
+    return y;
+  };
+  J.waterPath = function (t, u, sl) {
+    var D = this.D, w = D.w, h = D.h, p = new Path2D(), step = max(6, w / 120);
+    if (this.surfaceLevel() < 0) { p.rect(-2, -2, w + 4, h + 4); return p; }
+    p.moveTo(-2, h + 2);
+    for (var x = -2; x <= w + step; x += step) p.lineTo(x, this.surfaceY(x, t, u, sl));
+    p.lineTo(w + step, h + 2);
+    p.closePath();
+    return p;
+  };
+
+  J.drawItems = function (g, t, behind, S, ox, oy) {
+    var items = this.items, T = this.live.loopSeconds(), u = frac(t / T), Lv = this.live.opts.lively / 50.0;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (it.behind !== behind) continue;
+      var st = this.state(it, i, t), cf = cos(st.flip), sx = max(it.gl ? 0.3 : 0.22, abs(cf)), k = it.size / SP;
+      var img = cf >= 0 ? it.front : it.back, c = cos(st.rot), s = sin(st.rot);
+      var X = ox + st.x * S, Y = oy + st.y * S;
+      g.setTransform(c * sx * k * S, s * sx * k * S, -s * k * S, c * k * S, X, Y);
+      g.globalAlpha = it.dim;
+      var half = SP / 2 + PAD;
+      g.drawImage(img, -half, -half);
+      if (it.holo && cf > 0) {                // the rainbow sheen moves as it turns
+        var hv = 0.5 + 0.5 * sin(2 * st.flip + it.hp);
+        g.globalAlpha = it.dim * (0.18 + 0.3 * hv * hv);
+        g.drawImage(it.holo, -half, -half);
+      }
+      var fl = pow(max(0, cos(2 * (st.flip - it.flash))), 26) * st.moving;
+      if (it.gl8 && Lv > 0) {                 // now and then a resting one catches the light
+        var q = frac(it.gm * (it.gl ? 2 : 1) * u + it.gp), len = it.gl ? 0.022 : 0.03;
+        if (q < len) fl = max(fl, bump(q / len));
+      }
+      if (fl > 0.02) {
+        g.globalAlpha = min(1, fl * (it.gl ? 1 : 0.85));
+        if (it.gl) g.setTransform(k * S * 1.15, 0, 0, k * S * 1.15, X, Y);
+        g.drawImage(it.fl, -half, -half);
+      }
+    }
+    g.globalAlpha = 1;
+  };
+
+  J.drawBehind = function (g, t, S, ox, oy) {
+    if (this.items.length) this.drawItems(g, t, true, S, ox, oy);
+  };
+
+  J.drawWater = function (g, t, S, ox, oy) {
+    var o = this.live.opts, D = this.D, w = D.w, h = D.h, b = this.base, T = this.live.loopSeconds(), u = frac(t / T);
+    if (!o.water) return;
+    var sh = sharedImages(), sl = this.slosh(t), path = this.waterPath(t, u, sl), col = rgb(o.water_col || "#8ccbff");
+    var a = clamp((+o.water_str || 0) / 100, 0, 1), L = this.surfaceLevel(), top = L < 0 ? 0 : L;
+    g.setTransform(S, 0, 0, S, ox, oy);
+    g.save();
+    g.clip(path);
+    var dark = (col[0] * 0.3 + col[1] * 0.59 + col[2] * 0.11) < 110;
+    var grd = g.createLinearGradient(0, top, 0, h);   // deeper water is a little deeper in colour
+    grd.addColorStop(0, css(mixc(col, WHITE, dark ? 0.12 : 0.3)));
+    grd.addColorStop(1, css(dark ? col : mixc(col, INK, 0.06)));
+    g.globalCompositeOperation = "multiply";            // the colour of the water...
+    g.globalAlpha = a * (dark ? 0.9 : 0.62);
+    g.fillStyle = grd;
+    g.fillRect(-2, top - 30 * b, w + 4, h - top + 32 * b);
+    g.globalCompositeOperation = "soft-light";          // ...and its glow, so it stays clear and bright
+    g.globalAlpha = a * (dark ? 0.5 : 1);
+    g.fillStyle = css(col);
+    g.fillRect(-2, top - 30 * b, w + 4, h - top + 32 * b);
+    if (o.shimmer) {                          // rippling light, two layers drifting past each other
+      var Lv = min(1.5, o.lively / 50.0), tile = sh.caustic, sc = w / 4.2 / tile.width;
+      var pat = g.createPattern(tile, "repeat");
+      g.globalCompositeOperation = "screen";
+      [[1, 1, 1, 0.11], [-1, 2, 1.35, 0.085]].forEach(function (L2) {   // whole tiles per loop, so the light loops too
+        var k = sc * L2[2], per = tile.width * k, dx = Lv > 0 ? L2[0] * per * u : 0, dy = Lv > 0 ? -L2[0] * per * frac(L2[1] * u) : 0;
+        g.globalAlpha = L2[3] * (0.6 + 0.4 * min(1, Lv));
+        g.setTransform(S * k, 0, 0, S * k, ox + dx * S, oy + dy * S);
+        g.fillStyle = pat;
+        g.fillRect((-dx - 2) / k, (-dy - 2) / k, (w + 4) / k, (h + 4) / k);
+      });
+      g.setTransform(S, 0, 0, S, ox, oy);
+    }
+    g.restore();
+    g.globalCompositeOperation = "source-over";
+    // the glass: two soft shines down the sides
+    [[0.035, 0.05], [0.95, 0.035]].forEach(function (q) {
+      var x0 = q[0] * w, lg = g.createLinearGradient(x0 - 0.02 * w, 0, x0 + 0.02 * w, 0);
+      lg.addColorStop(0, "rgba(255,255,255,0)"); lg.addColorStop(0.5, "rgba(255,255,255," + q[1] + ")"); lg.addColorStop(1, "rgba(255,255,255,0)");
+      g.globalAlpha = 1; g.fillStyle = lg; g.fillRect(x0 - 0.02 * w, 0, 0.04 * w, h);
+    });
+    this.drawBubbles(g, t, u, sl, S, ox, oy);
+    if (L >= 0) {                              // the surface: a bright line and a soft glow under it
+      g.setTransform(S, 0, 0, S, ox, oy);
+      var step = max(6, w / 120), line = new Path2D();
+      for (var x = -2; x <= w + step; x += step) line[x === -2 ? "moveTo" : "lineTo"](x, this.surfaceY(x, t, u, sl));
+      g.lineJoin = "round"; g.lineCap = "round";
+      g.strokeStyle = "rgba(255,255,255,0.16)"; g.lineWidth = 9 * b;
+      g.translate(0, 4 * b); g.stroke(line); g.translate(0, -4 * b);
+      g.strokeStyle = "rgba(255,255,255,0.75)"; g.lineWidth = 2.4 * b;
+      g.stroke(line);
+    }
+    g.globalAlpha = 1;
+  };
+
+  J.drawBubbles = function (g, t, u, sl, S, ox, oy) {
+    var img = sharedImages().bubble, D = this.D, w = D.w, h = D.h, L = this.surfaceLevel(), top = L < 0 ? -40 * this.base : L, self = this;
+    var Lv = this.live.opts.lively / 50.0, half = img.width / 2;
+    function one(x, y, s, a) {
+      if (y < top - s) return;
+      var near = L < 0 ? 1 : clamp((y - self.surfaceY(x, t, u, sl)) / (18 * self.base), 0, 1);
+      if (near <= 0) return;
+      g.globalAlpha = a * near;
+      var k = s / img.width * 2 * S;
+      g.setTransform(k, 0, 0, k, ox + x * S, oy + y * S);
+      g.drawImage(img, -half, -half);
+    }
+    if (Lv > 0) this.bubbles.forEach(function (bb) {
+      var span = h - top + 2 * bb.s, y = h + bb.s - span * frac(bb.n * u + bb.p);
+      one(bb.x + 6 * self.base * sin(TAU * bb.m * u + bb.ph), y, bb.s, 0.75);
+    });
+    this.shakes.forEach(function (sk) {
+      var tau = t - sk.t;
+      sk.bubbles.forEach(function (bb) {
+        var q = tau - bb.d;
+        if (q <= 0) return;
+        var y = bb.y - bb.v * q;
+        if (y < top - 2 * bb.s) return;
+        one(bb.x + 7 * self.base * sin(TAU * 1.1 * q + bb.ph), y, bb.s * min(1, q / 0.25), 0.8);
+      });
+    });
+    g.globalAlpha = 1;
+  };
+
+  J.drawFront = function (g, t, S, ox, oy) {
+    if (this.items.length) this.drawItems(g, t, false, S, ox, oy);
+  };
+
+  // ------------------------------------------------------------------ shaking by hand
+  // el: what to watch (a canvas); shake(strength, dir) is called. Mouse / finger: wiggle fast (or click / tap);
+  // the phone: shake it; keys: space bar or S (when keys is true).
+  C.watchShakes = function (el, shake, keys) {
+    var pts = [], last = 0, asked = false, down = null;
+    function now() { return performance.now(); }
+    function fire(s, dir, gap) {
+      var t = now();
+      if (t - last < (gap || 280)) return;
+      last = t;
+      shake(clamp(s, 0.35, 1.4), clamp(dir, -1, 1));
+    }
+    function askMotion() {                    // phones that ask first (iPhone) only ask after a tap
+      if (asked) return;
+      asked = true;
+      var DM = window.DeviceMotionEvent;
+      if (DM && typeof DM.requestPermission === "function") DM.requestPermission().then(function (r) { if (r === "granted") listenMotion(); }, function () {});
+    }
+    el.addEventListener("pointerdown", function (e) { down = { x: e.clientX, y: e.clientY, t: now() }; askMotion(); });
+    el.addEventListener("pointerup", function (e) {
+      if (down && now() - down.t < 350 && abs(e.clientX - down.x) + abs(e.clientY - down.y) < 12) fire(0.55, 0, 150);   // a tap: a little shake
+      down = null;
+    });
+    el.addEventListener("pointercancel", function () { down = null; });
+    el.addEventListener("pointermove", function (e) {
+      var t = now();
+      pts.push({ x: e.clientX, y: e.clientY, t: t });
+      while (pts.length && t - pts[0].t > 650) pts.shift();
+      if (pts.length < 5) return;
+      var turns = 0, dist = 0, prev = 0, lastDx = 0;
+      for (var i = 1; i < pts.length; i++) {
+        var dx = pts[i].x - pts[i - 1].x, dy = pts[i].y - pts[i - 1].y, mv = abs(dx) >= abs(dy) ? dx : dy;
+        dist += sqrt(dx * dx + dy * dy);
+        if (abs(mv) > 2) { if (prev && (mv > 0) !== (prev > 0)) turns++; prev = mv; }
+        if (dx) lastDx = dx;
+      }
+      var speed = dist / max(0.05, (t - pts[0].t) / 1000), scale = 1000 / max(320, min(window.innerWidth, window.innerHeight));
+      if (turns >= 2 && speed * scale > 1500) fire(speed * scale / 3600, lastDx > 0 ? 1 : -1);
+    });
+    var motionOn = false;
+    function listenMotion() {
+      if (motionOn) return;
+      motionOn = true;
+      window.addEventListener("devicemotion", function (e) {
+        var a = e.acceleration, ax, ay, az;
+        if (a && a.x !== null) { ax = a.x; ay = a.y; az = a.z; }
+        else if (e.accelerationIncludingGravity) { a = e.accelerationIncludingGravity; ax = a.x; ay = a.y; az = (a.z || 0) - 9.81; }
+        else return;
+        var m = sqrt(ax * ax + ay * ay + az * az);
+        if (m > 11) fire(m / 22, ax > 0 ? 1 : -1, 350);
+      });
+    }
+    if (window.DeviceMotionEvent && typeof window.DeviceMotionEvent.requestPermission !== "function") listenMotion();
+    if (keys) window.addEventListener("keydown", function (e) {
+      if (e.key === " " || e.key === "s" || e.key === "S") { e.preventDefault(); fire(1, Math.random() < 0.5 ? -1 : 1); }
+    });
+  };
+
+  C.Jar = Jar;
+  C.jarSprite = sequinImage;                 // (for the tests)
+  if (C.LIVE_DEFAULTS) Object.keys(C.JAR_DEFAULTS).forEach(function (k) { C.LIVE_DEFAULTS[k] = C.JAR_DEFAULTS[k]; });
+})(CW);

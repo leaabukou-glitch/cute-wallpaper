@@ -151,6 +151,15 @@ input[type="range"]:focus-visible::-moz-range-thumb { outline: 3px solid var(--f
 .mine-list li.muted, .fav-list li.muted { background: transparent; font-weight: 600; }
 .thumb { width: 40px; height: 40px; object-fit: contain; border-radius: 8px; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 12px 12px; }
 .filepick { flex-direction: row; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.jarbox { margin: .2rem 0 .6rem; padding: .1rem .9rem .5rem; border-radius: 14px; background: var(--btn); }
+.jarbox .kinds { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.check.big { font-size: 1.02rem; }
+.swatches { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.swatch {
+  width: 44px; height: 44px; flex: none; border-radius: 50%; border: 3px solid var(--card); background: var(--c); cursor: pointer;
+  box-shadow: 0 0 0 2px var(--line), inset 0 -6px 10px rgba(255, 255, 255, .45);
+}
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--pink-d), inset 0 -6px 10px rgba(255, 255, 255, .45); }
 .howto { margin-top: .4rem; padding: .2rem .9rem; border-radius: 14px; background: var(--btn); font-size: .93rem; }
 .howto p { margin: .55rem 0; }
 
@@ -160,7 +169,7 @@ input[type="range"]:focus-visible::-moz-range-thumb { outline: 3px solid var(--f
 /* ---- live wallpaper only (a #live= link) */
 html.live-only, html.live-only body { height: 100%; margin: 0; overflow: hidden; background: #000; }
 #wallpaper { position: fixed; inset: 0; }
-#wall { display: block; width: 100%; height: 100%; }
+#wall { display: block; width: 100%; height: 100%; touch-action: none; }
 .wall-loading { position: fixed; inset: 0; display: grid; place-items: center; color: #fff; font: 700 1rem "Nunito", system-ui, sans-serif; background: #241a2b; }
 .wall-loading .spinner { position: static; margin: 0; opacity: 1; }
 [hidden] { display: none !important; }

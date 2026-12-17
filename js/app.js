@@ -60,7 +60,9 @@
     link: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     video: '<rect x="3" y="6" width="12.5" height="12" rx="2.5"/><path d="M16.5 10.5 21 8v8l-4.5-2.5z"/>',
     open: '<path d="M14 4h6v6M20 4l-8.5 8.5M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-    heart: '<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>'
+    heart: '<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>',
+    jar: '<path d="M8.5 3.5h7M9.2 3.5v2.6C7.3 7 6 8.8 6 11.2V17a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-5.8c0-2.4-1.3-4.2-3.2-5.1V3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+         '<path d="M2.6 9.5c-.9 1.6-.9 3.4 0 5M21.4 9.5c.9 1.6.9 3.4 0 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="10.4" cy="14.6" r="1.2"/><circle cx="13.9" cy="16.4" r="1"/><circle cx="13.4" cy="12.3" r=".9"/>'
   };
   function icon(name) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">' + ICONS[name] + "</svg>"; }
 
@@ -504,21 +506,82 @@
 
   // ---- the live tab
   var liveOpts = Object.assign({}, C.LIVE_DEFAULTS, store.get("cw_live", {}));
+  var jarParts = [];                          // controls that only show with the glitter jar (or its water) on
+  function syncJar() {
+    jarParts.forEach(function (p) { p[0].hidden = !liveOpts.jar || (p[1] && !liveOpts.water); });
+  }
   function liveBox() {
-    function opt(k, v) { liveOpts[k] = v; store.set("cw_live", liveOpts); if (livePlayer) livePlayer.set(liveOpts); }
-    var id1 = nid(), lv = el("input", { type: "range", id: id1, min: 0, max: 100, step: 5 }), lvo = el("output", { for: id1 });
-    lv.addEventListener("input", function () { lvo.textContent = lv.value + "%"; fillRange(lv); opt("lively", +lv.value); });
-    function choice(label, key, values) {
+    function opt(k, v, stir) {
+      liveOpts[k] = v;
+      store.set("cw_live", liveOpts);
+      if (livePlayer) { livePlayer.set(liveOpts); if (stir && liveOn) livePlayer.shake(0.8, 0); }
+      syncJar();
+    }
+    function lslider(label, key, lo, hi, st, unit) {
+      var id = nid(), inp = el("input", { type: "range", id: id, min: lo, max: hi, step: st }), out = el("output", { for: id });
+      inp.addEventListener("input", function () { out.textContent = inp.value + unit; fillRange(inp); opt(key, +inp.value); });
+      binders.push(function () { inp.value = liveOpts[key]; out.textContent = inp.value + unit; fillRange(inp); });
+      return el("div", { class: "field slider" }, [el("div", { class: "row" }, [el("label", { for: id, text: label }), out]), inp]);
+    }
+    function choice(label, key, values, stir) {
       var id = nid(), sel = el("select", { id: id });
       values.forEach(function (v) { sel.appendChild(el("option", { value: String(v[0]), text: v[1] })); });
-      sel.addEventListener("change", function () { opt(key, +sel.value); });
-      binders.push(function () { sel.value = String(liveOpts[key]); });
+      sel.addEventListener("change", function () { opt(key, typeof values[0][0] === "number" ? +sel.value : sel.value, stir); });
+      binders.push(function () { sel.value = String(liveOpts[key]); if (sel.selectedIndex < 0) sel.selectedIndex = 0; });
       return el("div", { class: "field" }, [el("label", { for: id, text: label }), sel]);
     }
-    binders.push(function () { lv.value = liveOpts.lively; lvo.textContent = lv.value + "%"; fillRange(lv); });
-    var blink = check({ l: "Blinking faces" }, null, function (on) { opt("blink", on); });
-    var sweep = check({ l: "A soft light now and then" }, null, function (on) { opt("sweep", on); });
-    binders.push(function () { blink.querySelector("input").checked = !!liveOpts.blink; sweep.querySelector("input").checked = !!liveOpts.sweep; });
+    function lcheck(label, key, stir, after) {
+      var c = check({ l: label }, null, function (on) { opt(key, on, stir); if (after) after(on); });
+      binders.push(function () { c.querySelector("input").checked = !!liveOpts[key]; });
+      return c;
+    }
+    function part(node, waterOnly) { jarParts.push([node, waterOnly]); return node; }
+    var lv = lslider("How lively", "lively", 0, 100, 5, "%");
+
+    // the glitter jar
+    var swatches = el("div", { class: "swatches", role: "group", "aria-label": "Water colour" });
+    C.WATER_COLOURS.forEach(function (wc) {
+      var b = el("button", { type: "button", class: "swatch", style: "--c:" + wc[1], "aria-pressed": "false", "aria-label": wc[0], title: wc[0] });
+      b.addEventListener("click", function () { opt("water_col", wc[1]); syncUI(); });
+      binders.push(function () { b.setAttribute("aria-pressed", String(liveOpts.water_col === wc[1])); });
+      swatches.appendChild(b);
+    });
+    var ownId = nid(), own = el("input", { type: "color", id: ownId });
+    own.addEventListener("input", function () { opt("water_col", own.value); syncUI(); });
+    binders.push(function () { own.value = liveOpts.water_col; });
+    swatches.appendChild(el("div", { class: "colour" }, [own, el("label", { for: ownId, text: "Own" })]));
+    var shapes = el("div", { class: "kinds" });
+    C.JAR_SHAPES.forEach(function (sh) {
+      var c = check({ l: sh[1] }, null, function (on) {
+        var list = String(liveOpts.shapes).split(",").filter(function (k) { return k && k !== sh[0]; });
+        if (on) list.push(sh[0]);
+        list.sort(function (a, b) { return C.JAR_SHAPES.findIndex(function (q) { return q[0] === a; }) - C.JAR_SHAPES.findIndex(function (q) { return q[0] === b; }); });
+        opt("shapes", list.join(","), true);
+      });
+      binders.push(function () { c.querySelector("input").checked = String(liveOpts.shapes).split(",").indexOf(sh[0]) >= 0; });
+      shapes.appendChild(c);
+    });
+    var shake = el("button", { type: "button", class: "btn primary", html: icon("jar") + "<span>Shake!</span>" });
+    shake.addEventListener("click", function () { shakeNow(1.1); });
+    var jarOn = lcheck("Glitter jar - water, glitter and cute sequins", "jar", true, function (on) { if (on && !liveOn) setLive(true); });
+    jarOn.classList.add("big");
+    var jarBox = el("div", { class: "jarbox" }, [
+      lcheck("Water", "water"),
+      part(el("div", {}, [el("h3", { text: "Water colour" }), swatches]), true),
+      part(lslider("How strong the colour is", "water_str", 10, 100, 5, "%"), true),
+      part(lslider("How full the jar is", "water_lvl", 50, 100, 5, "%"), true),
+      part(lcheck("Shimmering light", "shimmer"), true),
+      choice("Glitter", "glitter", [[0, "Off"], [1, "A little"], [2, "Some"], [3, "Lots"]], true),
+      choice("Cute sequins", "sequins", [[0, "Off"], [1, "A few"], [2, "Some"], [3, "Lots"]], true),
+      el("h3", { text: "Sequin shapes" }), shapes,
+      choice("Glitter and sequin colours", "palette", C.JAR_PALETTES.map(function (n) { return [n, n]; }), true),
+      choice("After a shake", "settle", [["sink", "It sinks slowly to the bottom"], ["float", "It keeps floating"]], true),
+      lcheck("Shake by itself once a loop", "autoshake"),
+      el("div", { class: "row gap wrap" }, [shake]),
+      el("p", { class: "note", text: "Shake it: wiggle the mouse fast over the picture, click or tap it, or shake your phone. On the live wallpaper the space bar works too." })]);
+    part(jarBox);
+
+    var blink = lcheck("Blinking faces", "blink"), sweep = lcheck("A soft light now and then", "sweep");
     var show = el("button", { type: "button", class: "btn", id: "b-live2", html: icon("play") + "<span>Show it moving</span>" });
     show.addEventListener("click", function () { setLive(!liveOn); });
     var open = el("button", { type: "button", class: "btn", html: icon("open") + "<span>Open full screen</span>" });
@@ -528,10 +591,14 @@
     var rec = el("button", { type: "button", class: "btn", id: "b-record", html: icon("video") + "<span>Make a looping video</span>" });
     rec.addEventListener("click", recordVideo);
     if (!C.videoType()) { rec.disabled = true; rec.title = "this browser cannot record videos"; }
+    binders.push(syncJar);
     return el("div", {}, [
       el("p", { class: "note", text: "Stickers bob, float, swim and blink, the waves sway and little things drift by." }),
       el("div", { class: "row gap wrap" }, [show]),
-      el("div", { class: "field slider" }, [el("div", { class: "row" }, [el("label", { for: id1, text: "How lively" }), lvo]), lv]),
+      el("h3", { text: "Glitter jar" }),
+      jarOn, jarBox,
+      el("h3", { text: "Movement" }),
+      lv,
       choice("Speed", "speed", [[0.5, "Slow and dreamy"], [1, "Normal"], [1.5, "Quick"]]),
       choice("Floating things", "particles", [[0, "Off"], [1, "A few"], [2, "Some"], [3, "Lots"]]),
       choice("Smoothness", "fps", [[24, "24 frames a second (light)"], [30, "30 frames a second"], [60, "60 frames a second (smoothest)"]]),
@@ -541,8 +608,12 @@
       el("div", { class: "howto" }, [
         el("p", { html: "<b>Windows:</b> get the free app <i>Lively Wallpaper</i> (Microsoft Store), click <i>+</i> and paste the live wallpaper link." }),
         el("p", { html: "<b>Mac:</b> the free app <i>Plash</i> shows a website as your desktop - paste the same link." }),
-        el("p", { html: "<b>Phone or anywhere else:</b> make a looping video (one loop, 12 to 48 seconds) and set it with a video wallpaper app." }),
+        el("p", { html: "<b>Phone or anywhere else:</b> make a looping video (one loop, 16 to 48 seconds) and set it with a video wallpaper app." }),
         el("p", { class: "note", text: "The link opens the moving picture filling the whole window (double-click for full screen). Your own pictures are not in links." })])]);
+  }
+  function shakeNow(s) {
+    if (!liveOn) { setLive(true); return; }
+    if (livePlayer) livePlayer.shake(s, Math.random() < 0.5 ? -1 : 1);
   }
 
   function buildUI() {
@@ -646,6 +717,7 @@
       x.querySelector("span").textContent = on ? (x === b ? "Still" : "Stop moving") : (x === b ? "Live" : "Show it moving");
     });
     $("#livecv").hidden = !on;
+    $("#b-shake").hidden = !on;
     if (on) buildLivePreview();
     else if (livePlayer) livePlayer.stop();
   }
@@ -757,7 +829,7 @@
     $("#app").hidden = true;
     $("#wallpaper").hidden = false;
     document.title = "Cute live wallpaper";
-    var cv = $("#wall"), player = new C.Live(cv), opts = Object.assign({}, C.LIVE_DEFAULTS, D.o || {}), building = false, again = false, shown = "";
+    var cv = $("#wall"), player = C.livePreview = new C.Live(cv), opts = Object.assign({}, C.LIVE_DEFAULTS, D.o || {}), building = false, again = false, shown = "";
     player.set(opts);
     function wanted() {
       var w = Math.round(window.innerWidth * RDPR), h = Math.round(window.innerHeight * RDPR), f = Math.min(1, 2560 / Math.max(w, h));
@@ -782,6 +854,7 @@
     }
     var rt = 0;
     window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(build, 700); });
+    C.watchShakes(cv, function (st, dir) { player.shake(st, dir); }, true);
     cv.addEventListener("dblclick", function () {
       if (document.fullscreenElement) document.exitFullscreen();
       else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
@@ -809,6 +882,9 @@
     $("#b-shuffle").addEventListener("click", function () { state.seed = C.random.randrange(1, 10000); syncUI(); changed(0); });
     $("#b-download").addEventListener("click", downloadPicture);
     $("#b-live").addEventListener("click", function () { setLive(!liveOn); });
+    $("#b-shake").innerHTML = icon("jar") + "<span>Shake!</span>";
+    $("#b-shake").addEventListener("click", function () { shakeNow(1.1); });
+    C.watchShakes($("#livecv"), function (st, dir) { if (liveOn && livePlayer) livePlayer.shake(st, dir); }, false);
     buildUI();
     var start = store.get("cw_current", null);
     if (hash.indexOf("#s=") === 0) {

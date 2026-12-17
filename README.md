@@ -11,6 +11,9 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
 - your own pictures as stickers (a PNG with a see-through background is cut out along its outline)
 - favourites, and links to a design
 - Live: stickers bob, float, swim, flap and blink, the waves sway, bubbles / snow / petals drift by and glints twinkle
+- Glitter jar (in Live): coloured water with shimmering light, glitter and cute holo sequins (stars, hearts, moons, flowers,
+  dots, fish, butterflies, shells) that flutter down and settle on the bottom - and you can **shake it**: wiggle the mouse
+  fast or click the picture, tap it, shake your phone, press the space bar, or let it shake itself once a loop
 
 Everything happens in your browser. Your pictures and favourites stay there; nothing is uploaded.
 
@@ -20,9 +23,10 @@ In the **Live** tab:
 
 - **Windows:** install the free app *Lively Wallpaper* (Microsoft Store), click *+* and paste the *live wallpaper link*.
 - **Mac:** the free app *Plash* shows a website as the desktop background - paste the same link.
-- **Phone or anywhere else:** *Make a looping video* (one loop, 12 to 48 seconds, MP4 or WebM) and use it with a video wallpaper app.
+- **Phone or anywhere else:** *Make a looping video* (one loop, 16 to 48 seconds, MP4 or WebM) and use it with a video wallpaper app.
 
 The link opens only the moving picture, filling the window (double-click for full screen). Own pictures are not part of links.
+On the desktop the glitter jar shakes when the mouse reaches the wallpaper (in Lively that depends on its wallpaper input setting).
 
 ## How it is made
 
@@ -35,6 +39,7 @@ Plain HTML, CSS and JavaScript - no build step, no libraries. It also works offl
 | `js/stickers.js` | every sticker, the themes and their worlds |
 | `js/engine.js` | settings to picture: background, waves, paper, patterns, stickers, sheen, frames, tag, card, looks; Surprise me!; the live wallpaper's layers |
 | `js/live.js` | the live wallpaper player (movement, particles, twinkles, light sweep, video recording) |
+| `js/jar.js` | the glitter jar: water, glitter, sequins, bubbles and shaking (mouse, touch, phone motion, keys) |
 | `js/worker.js` | draws in the background so the page never freezes |
 | `js/app.js` | the page: controls, preview, favourites, own pictures, downloads, links |
 
@@ -44,4 +49,6 @@ and comparing every pixel in Chrome (14 of 14 test pictures identical, 120 of 12
 The favourites file is the same format as the desktop app's `cute_wallpaper_favourites.json`.
 
 Every movement in the live wallpaper repeats a whole number of times per loop (24 seconds at normal speed), so a recorded
-video loops without a jump. The same design always gets the same dance.
+video loops without a jump. The same design always gets the same dance. The glitter jar works out every flake's path from
+the time since the last shake; when it shakes itself, it does so at the start of each loop and everything has settled again
+before the loop ends, so the video still loops without a jump.
