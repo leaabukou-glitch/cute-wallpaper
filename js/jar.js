@@ -198,6 +198,7 @@
   var J = Jar.prototype;
 
   J.load = function (D) { this.D = D; this.plan(); };
+  J.sharedImages = function () { return sharedImages(); };
 
   J.set = function (o, old) {
     var D = this.D;

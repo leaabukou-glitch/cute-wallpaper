@@ -4,7 +4,7 @@
 (function () {
   var C = CW, $ = function (s) { return document.querySelector(s); };
   var RDPR = window.devicePixelRatio || 1, DPR = Math.min(2, RDPR);
-  C.SCREEN = [Math.round(screen.width * RDPR), Math.round(screen.height * RDPR)];
+  C.SCREEN = C.inApp ? C.phoneSize() : [Math.round(screen.width * RDPR), Math.round(screen.height * RDPR)];   // (the app knows it exactly)
   var STYLE_HINTS = { Calm: "Calm surprise: soft colours, a few bigger stickers, no strong effects",
                       Balanced: "Balanced surprise: more stickers, now and then an effect, a pattern or a frame",
                       Wild: "Wild surprise: anything goes - lots of stickers, effects, patterns and frames" };
@@ -44,6 +44,10 @@
     return out;
   }
   function download(blob, name) {
+    if (C.inApp) {                            // in the Android app: into the phone's Pictures / Movies / Download folder
+      C.saveInApp(blob, name).then(function (where) { say("saved in your " + where + " folder: " + name); }, function (e) { say("oops: " + e.message); });
+      return;
+    }
     var url = URL.createObjectURL(blob), a = el("a", { href: url, download: name });
     document.body.appendChild(a);
     a.click();
@@ -592,6 +596,23 @@
     rec.addEventListener("click", recordVideo);
     if (!C.videoType()) { rec.disabled = true; rec.title = "this browser cannot record videos"; }
     binders.push(syncJar);
+    var useIt = C.inApp ? [
+      el("h3", { text: "Your phone's wallpaper" }),
+      el("div", { class: "row gap wrap" }, [(function () {
+        var b = el("button", { type: "button", class: "btn primary", id: "b-setwall2", html: icon("jar") + "<span>Set as my phone wallpaper</span>" });
+        b.addEventListener("click", setPhoneWallpaper);
+        return b;
+      })()]),
+      el("p", { class: "note", text: "It moves right on your home screen: shake the phone to stir the glitter, tilt it and the water stays level, tap an empty spot for a little shake. Change anything here and set it again to update it." }),
+      el("div", { class: "row gap wrap" }, [copy, rec])
+    ] : [
+      el("h3", { text: "Use it as your wallpaper" }),
+      el("div", { class: "row gap wrap" }, [open, copy, rec]),
+      el("div", { class: "howto" }, [
+        el("p", { html: "<b>Windows:</b> get the free app <i>Lively Wallpaper</i> (Microsoft Store), click <i>+</i> and paste the live wallpaper link." }),
+        el("p", { html: "<b>Mac:</b> the free app <i>Plash</i> shows a website as your desktop - paste the same link." }),
+        el("p", { html: "<b>Phone or anywhere else:</b> make a looping video (one loop, 16 to 48 seconds) and set it with a video wallpaper app." }),
+        el("p", { class: "note", text: "The link opens the moving picture filling the whole window (double-click for full screen). Your own pictures are not in links." })])];
     return el("div", {}, [
       el("p", { class: "note", text: "Stickers bob, float, swim and blink, the waves sway and little things drift by." }),
       el("div", { class: "row gap wrap" }, [show]),
@@ -602,14 +623,7 @@
       choice("Speed", "speed", [[0.5, "Slow and dreamy"], [1, "Normal"], [1.5, "Quick"]]),
       choice("Floating things", "particles", [[0, "Off"], [1, "A few"], [2, "Some"], [3, "Lots"]]),
       choice("Smoothness", "fps", [[24, "24 frames a second (light)"], [30, "30 frames a second"], [60, "60 frames a second (smoothest)"]]),
-      blink, sweep,
-      el("h3", { text: "Use it as your wallpaper" }),
-      el("div", { class: "row gap wrap" }, [open, copy, rec]),
-      el("div", { class: "howto" }, [
-        el("p", { html: "<b>Windows:</b> get the free app <i>Lively Wallpaper</i> (Microsoft Store), click <i>+</i> and paste the live wallpaper link." }),
-        el("p", { html: "<b>Mac:</b> the free app <i>Plash</i> shows a website as your desktop - paste the same link." }),
-        el("p", { html: "<b>Phone or anywhere else:</b> make a looping video (one loop, 16 to 48 seconds) and set it with a video wallpaper app." }),
-        el("p", { class: "note", text: "The link opens the moving picture filling the whole window (double-click for full screen). Your own pictures are not in links." })])]);
+      blink, sweep].concat(useIt));
   }
   function shakeNow(s) {
     if (!liveOn) { setLive(true); return; }
@@ -754,7 +768,7 @@
     if (out.logo === "My PNG file") delete out.logo;
     return out;
   }
-  function baseUrl() { return location.href.split("#")[0]; }
+  function baseUrl() { return C.inApp ? "https://leaabukou-glitch.github.io/cute-wallpaper/" : location.href.split("#")[0]; }
   function designLink() { return baseUrl() + "#s=" + b64urlEncode(JSON.stringify(linkSettings(snapshot(), false))); }
   function liveLink() {
     var o = {};
@@ -763,6 +777,7 @@
   }
   function copyText(txt, done) {
     function fallback() { window.prompt("Copy this link:", txt); }
+    if (C.inApp) { C.copyInApp(txt); say(done); return; }
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(function () { say(done); }, fallback);
     else fallback();
   }
@@ -819,6 +834,20 @@
       cv.remove();
       busyMsg = false; btn.disabled = false; progress(null);
     });
+  }
+
+  function setPhoneWallpaper() {              // (the Android app) the live wallpaper at the phone's size -> the phone
+    if (busyMsg) return;
+    var S = snapshot(), size = C.phoneSize();
+    busyMsg = true;
+    say("making your phone wallpaper (" + size[0] + " x " + size[1] + ")...");
+    progress(0);
+    big.request({ type: "live", S: S, size: size }).then(function (r) {
+      say("handing it to your phone...");
+      return C.packLive(r.data, liveOpts, function (p) { progress(p); });
+    }).then(function (res) {
+      say(res === "updated" ? "your phone wallpaper is updated - go and have a look :D" : "nearly there: tap Set wallpaper (home screen, or home and lock screen)");
+    }, function (e) { say("oops: " + e.message); }).then(function () { busyMsg = false; progress(null); });
   }
 
   // ------------------------------------------------------------------ live wallpaper only (a #live= link)
@@ -881,6 +910,12 @@
     $("#b-surprise").addEventListener("click", function () { apply(C.randomSettings(Object.assign(snapshot(), { surprise_style: style.value }))); });
     $("#b-shuffle").addEventListener("click", function () { state.seed = C.random.randrange(1, 10000); syncUI(); changed(0); });
     $("#b-download").addEventListener("click", downloadPicture);
+    if (C.inApp) {
+      $("#b-setwall").hidden = false;
+      $("#b-setwall").innerHTML = icon("jar") + "<span>Set as wallpaper</span>";
+      $("#b-setwall").addEventListener("click", setPhoneWallpaper);
+      $("#b-download").querySelector("span").textContent = "Save picture";
+    }
     $("#b-live").addEventListener("click", function () { setLive(!liveOn); });
     $("#b-shake").innerHTML = icon("jar") + "<span>Shake!</span>";
     $("#b-shake").addEventListener("click", function () { shakeNow(1.1); });

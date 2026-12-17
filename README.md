@@ -40,6 +40,7 @@ Plain HTML, CSS and JavaScript - no build step, no libraries. It also works offl
 | `js/engine.js` | settings to picture: background, waves, paper, patterns, stickers, sheen, frames, tag, card, looks; Surprise me!; the live wallpaper's layers |
 | `js/live.js` | the live wallpaper player (movement, particles, twinkles, light sweep, video recording) |
 | `js/jar.js` | the glitter jar: water, glitter, sequins, bubbles and shaking (mouse, touch, phone motion, keys) |
+| `js/android.js` | only used inside the Android app (it bundles this page): hands the live wallpaper to the phone as its real wallpaper, saves downloads |
 | `js/worker.js` | draws in the background so the page never freezes |
 | `js/app.js` | the page: controls, preview, favourites, own pictures, downloads, links |
 

@@ -65,8 +65,9 @@
     gc.putImageData(gd, 0, 0);
     this.grad = g;
     this.waves = D.waves.map(function (wv) {
-      return { y0: wv.y0, amp: wv.amp, wl: wv.wl, phs: wv.phs, drop: wv.drop,
-               main: self.ctx.createPattern(stripFor(wv.cols, h), "repeat-x"), light: self.ctx.createPattern(stripFor(wv.light, h), "repeat-x") };
+      var s1 = stripFor(wv.cols, h), s2 = stripFor(wv.light, h);
+      return { y0: wv.y0, amp: wv.amp, wl: wv.wl, phs: wv.phs, drop: wv.drop, mainStrip: s1, lightStrip: s2,
+               main: self.ctx.createPattern(s1, "repeat-x"), light: self.ctx.createPattern(s2, "repeat-x") };
     });
     ["under", "sheen", "top", "screen"].forEach(function (k) { self[k] = D[k] ? { x: D[k].x, y: D[k].y, c: canvasFor(D[k]) } : null; });
     this.sprites = D.sprites.map(function (sp) {
