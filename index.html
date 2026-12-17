@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cute Wallpaper Maker</title>
+<meta name="description" content="Make cute pastel wallpapers with stickers, waves and sparkles - as a picture or as a live wallpaper that moves.">
+<meta name="theme-color" content="#ffe3ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#211728" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M24 41s-15-9.2-15-20.4A8.6 8.6 0 0 1 24 15.2a8.6 8.6 0 0 1 15 5.4C39 31.8 24 41 24 41z" fill="var(--pink)"/>
+      <path d="M36.5 4.5c.5 4 2.1 5.9 6 6.4-3.9.5-5.5 2.4-6 6.4-.5-4-2.1-5.9-6-6.4 3.9-.5 5.5-2.4 6-6.4z" fill="var(--gold)"/>
+      <ellipse cx="17.5" cy="20.5" rx="3.2" ry="1.6" fill="#fff" opacity=".6"/>
+    </svg>
+    <div>
+      <h1>Cute Wallpaper Maker</h1>
+      <p class="tagline">Stickers, waves and sparkles - as a picture or a live wallpaper that moves</p>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage" aria-label="Preview">
+      <div class="frame loading" id="frame">
+        <canvas id="still" role="img" aria-label="Preview of your wallpaper"></canvas>
+        <canvas id="livecv" hidden role="img" aria-label="Moving preview of your wallpaper"></canvas>
+        <div class="spinner" aria-hidden="true"></div>
+      </div>
+      <div class="progress" id="progress" hidden><div></div></div>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+
+      <div class="actions">
+        <button type="button" id="b-surprise" class="btn primary"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.5c.5 4.6 2.4 6.9 7 7.5-4.6.6-6.5 2.9-7 7.5-.5-4.6-2.4-6.9-7-7.5 4.6-.6 6.5-2.9 7-7.5z"/><path d="M19 15.5c.2 1.8 1 2.6 2.6 2.8-1.6.2-2.4 1-2.6 2.8-.2-1.8-1-2.6-2.6-2.8 1.6-.2 2.4-1 2.6-2.8z"/></svg><span>Surprise me!</span></button>
+        <div class="field inline"><label for="surprise-style">Style</label><select id="surprise-style"></select></div>
+        <button type="button" id="b-shuffle" class="btn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M4 7h3.5c2 0 3.2 1 4.3 2.7l2.4 4.6c1 1.8 2.3 2.7 4.3 2.7H20M4 17h3.5c1.3 0 2.3-.4 3.1-1.2M14.4 8.2c.8-.8 1.8-1.2 3.1-1.2H20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18 4.5 21 7l-3 2.5zM18 14.5 21 17l-3 2.5z"/></svg><span>Shuffle</span></button>
+        <div class="field inline seed"><label for="seed">No.</label><input id="seed" type="number" min="1" max="99999999" inputmode="numeric"></div>
+        <button type="button" id="b-live" class="btn live" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></svg><span>Live</span></button>
+      </div>
+      <div class="actions">
+        <div class="field inline grow"><label for="res">Size</label><select id="res"></select></div>
+        <button type="button" id="b-download" class="btn accent"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Download picture</span></button>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="Settings">
+      <div class="tabs" role="tablist" aria-label="Settings" id="tabs"></div>
+      <div id="panels"></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>Draws with the same code as the desktop app, so the same picture number gives the same picture. Everything stays in your browser.</p>
+  </footer>
+</div>
+
+<div id="wallpaper" hidden>
+  <canvas id="wall" aria-label="Live wallpaper"></canvas>
+  <div id="wall-loading" class="wall-loading"><div class="spinner"></div></div>
+</div>
+
+<script src="js/py.js"></script>
+<script src="js/pic.js"></script>
+<script src="js/stickers.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/live.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+# Cute Wallpaper Maker
+
+Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or as a **live wallpaper that moves**.
+
+**Open it:** https://leaabukou-glitch.github.io/cute-wallpaper/
+
+- 17 themes (pink, space, ocean, sakura, arcade, stationery ...) with their own stickers
+- Surprise me! in three styles: Calm, Balanced or Wild
+- holographic foil, glass, chrome, glitter, retro CRT looks, a synthwave sun
+- writing-paper lines, patterns and frames, a name tag with a logo, a desk card with encouragements, a mood row and reminders
+- your own pictures as stickers (a PNG with a see-through background is cut out along its outline)
+- favourites, and links to a design
+- Live: stickers bob, float, swim, flap and blink, the waves sway, bubbles / snow / petals drift by and glints twinkle
+
+Everything happens in your browser. Your pictures and favourites stay there; nothing is uploaded.
+
+## Live wallpaper on your desktop
+
+In the **Live** tab:
+
+- **Windows:** install the free app *Lively Wallpaper* (Microsoft Store), click *+* and paste the *live wallpaper link*.
+- **Mac:** the free app *Plash* shows a website as the desktop background - paste the same link.
+- **Phone or anywhere else:** *Make a looping video* (one loop, 12 to 48 seconds, MP4 or WebM) and use it with a video wallpaper app.
+
+The link opens only the moving picture, filling the window (double-click for full screen). Own pictures are not part of links.
+
+## How it is made
+
+Plain HTML, CSS and JavaScript - no build step, no libraries. It also works offline when `index.html` is opened as a file.
+
+| File | What it does |
+| --- | --- |
+| `js/py.js` | Python's random numbers (Mersenne Twister) and number rules, so the drawing matches the desktop app exactly |
+| `js/pic.js` | the picture and the shapes the stickers are made of (signed distance shapes, soft edges) |
+| `js/stickers.js` | every sticker, the themes and their worlds |
+| `js/engine.js` | settings to picture: background, waves, paper, patterns, stickers, sheen, frames, tag, card, looks; Surprise me!; the live wallpaper's layers |
+| `js/live.js` | the live wallpaper player (movement, particles, twinkles, light sweep, video recording) |
+| `js/worker.js` | draws in the background so the page never freezes |
+| `js/app.js` | the page: controls, preview, favourites, own pictures, downloads, links |
+
+The engine is a port of the desktop app `cute_wallpaper_mega.py` (with `_ultra`, `_pro`, `_worlds`, `_stationery`, `cute_wallpaper.py`).
+The same settings and picture number give the **same picture, pixel for pixel** - checked by rendering test settings in Python
+and comparing every pixel in Chrome (14 of 14 test pictures identical, 120 of 120 surprise settings identical).
+The favourites file is the same format as the desktop app's `cute_wallpaper_favourites.json`.
+
+Every movement in the live wallpaper repeats a whole number of times per loop (24 seconds at normal speed), so a recorded
+video loops without a jump. The same design always gets the same dance.
