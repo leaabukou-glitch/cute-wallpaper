@@ -7,7 +7,11 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
 - 17 themes (pink, space, ocean, sakura, arcade, stationery ...) with their own stickers
 - Surprise me! in three styles: Calm, Balanced or Wild
 - holographic foil, glass, chrome, glitter, retro CRT looks, a synthwave sun
-- big synthwave scenes behind the stickers, with a neon grid floor - and in Live they move: the grid rolls toward you,
+- big scenes behind the stickers that move in Live, made of the app's own stickers: kawaii skies (a smiling sun with
+  turning rays and rising balloons, a castle on a floating cloud, candy land with sprinkles raining), landscapes that
+  go from day to sunset to a starry night (hills sliding by, a seaside with a lighthouse), and little worlds at the
+  bottom that sit inside the glitter jar (a snow village, an aquarium, a fairy garden). With a scene on there are
+  fewer stickers (or as usual, or none). And synthwave scenes with a neon grid floor: the grid rolls toward you,
   a red galaxy turns, a neon city's windows blink, a moon goes round a ringed planet, stars twinkle around a smiling
   moon, northern lights wave over neon mountains, smiling clouds drift past a pastel rainbow (or just the synth sun)
 - stickers up to 250%, and a few extra-big stickers if you like

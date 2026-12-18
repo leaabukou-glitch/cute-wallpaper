@@ -48,7 +48,7 @@
     base: "pink", cols: null, seed: 1, res: "This screen", kinds: null, zones: [],
     smooth: 0, waves: 8, wave: 100, size: 100, big: 100, tiny: 100, huge: 0, faces: true,
     holo: 35, glass: 0, shine: 35, chrome: 0, glitter: 0,
-    scan: 0, split: 0, glitch: 0, grain: 0, vig: 0, horizon: false, scene: "Off", scene_cols: "The scene's own",
+    scan: 0, split: 0, glitch: 0, grain: 0, vig: 0, horizon: false, scene: "Off", scene_cols: "The scene's own", scene_stk: "Fewer",
     tag: "", tag_pos: "Bottom right", tag_size: 100, tag_y: 0, logo: "None", logo_side: "Left", logo_file: "",
     paper: "Off", paper_col: "Auto", paper_gap: 56, paper_str: 45, paper_thick: 100,
     pattern: "Off", pattern_col: "Auto", pattern_size: 100, pattern_str: 55, frame: "Off", frame_col: "Auto", frame_w: 100,
@@ -1186,6 +1186,11 @@
   }
   C.parseSize = parseSize;
   function pick(v, allowed, fallback) { return allowed.indexOf(v) >= 0 ? v : fallback; }
+  C.SCENE_STICKERS = ["Fewer", "As usual", "None"];
+  function sceneStk(S) {                    // with a big scene on: fewer stickers (or none), so the scene shows
+    if (!C.sceneName || C.sceneName(S.scene) === "Off") return 1;
+    return { "As usual": 1, "None": 0 }[S.scene_stk] !== undefined ? { "As usual": 1, "None": 0 }[S.scene_stk] : 0.35;
+  }
   C.makeCfg = function (S0, size) {
     var S = {}, k;
     for (k in C.DEFAULTS) S[k] = C.DEFAULTS[k];
@@ -1200,7 +1205,7 @@
     names.forEach(function (n) { (C.SMALL[n] || []).forEach(function (m) { smalls.push(m); }); });
     return {
       w: wh[0], h: wh[1], seed: trunc(+S.seed), colours: cols, acc: acc, base: base, world: world, smooth: pc("smooth"), waves: trunc(+S.waves), wave_size: pc("wave"),
-      size: pc("size"), big: pc("big"), tiny: pc("tiny"), huge: pc("huge") || 0, faces: !!S.faces,
+      size: pc("size"), big: pc("big") * sceneStk(S), tiny: pc("tiny") * sceneStk(S), huge: pc("huge") || 0, faces: !!S.faces,
       glass: pc("glass"), holo: pc("holo"), shine: pc("shine"), chrome: pc("chrome"), glitter: pc("glitter"),
       scan: pc("scan"), split: pc("split"), glitch: pc("glitch"), grain: pc("grain"), vig: pc("vig"),
       horizon: !!S.horizon, scene: C.sceneName ? C.sceneName(S.scene) : "Off", scene_cols: S.scene_cols, zones: (S.zones || []).slice(), tag: S.tag || "", tag_pos: S.tag_pos, tag_size: pc("tag_size"), tag_y: pc("tag_y") || 0,

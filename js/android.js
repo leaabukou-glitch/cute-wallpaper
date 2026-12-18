@@ -95,7 +95,8 @@
           back: L.scenePlan.back ? { x: L.scenePlan.back.x, y: L.scenePlan.back.y, img: file(L.scenePlan.back.c) } : null,
           front: L.scenePlan.front ? { x: L.scenePlan.front.x, y: L.scenePlan.front.y, img: file(L.scenePlan.front.c) } : null,
           sky: L.scenePlan.sky.map(function (Ly) {
-            var o = pick(Ly, ["w", "h", "cx", "cy", "tilt", "sx", "sy", "spin", "rot0", "a", "pa", "pm", "ph", "scroll", "x", "y", "bob", "bm", "orx", "ory", "half", "top"]);
+            var o = pick(Ly, ["w", "h", "cx", "cy", "tilt", "sx", "sy", "spin", "rot0", "a", "pa", "pm", "ph", "scroll", "x", "y", "bob", "bm", "orx", "ory", "half", "top",
+                              "pw", "sw", "sm", "py", "vscroll", "span"]);
             o.img = file(Ly.c);
             return o;
           }),

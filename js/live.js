@@ -258,10 +258,10 @@
     if (a <= 0.003) return;
     g.save();
     g.globalAlpha = min(1, a);
-    if (Ly.scroll) {                          // a picture as wide as the scene that repeats across: it scrolls sideways
-      var off = frac(Ly.scroll * u) * Ly.w, by = Ly.bob ? Ly.bob * sin(TAU * Ly.bm * u + Ly.ph) : 0;
-      g.drawImage(Ly.c, Ly.x - off, Ly.y + by);
-      g.drawImage(Ly.c, Ly.x - off + Ly.w, Ly.y + by);
+    if (Ly.scroll || Ly.vscroll) {            // a strip that repeats across or down: it scrolls sideways, rises or falls
+      var D = this.data, T = C.sceneTiles(Ly, u, D.w, D.h, Ly.w, Ly.h);
+      if (T.clip) { g.beginPath(); g.rect(-1, T.clip[0], D.w + 2, T.clip[1] - T.clip[0]); g.clip(); }
+      for (var k = 0; k < T.at.length; k++) g.drawImage(Ly.c, T.at[k][0], T.at[k][1]);
     } else {
       var M = C.sceneMatrix(Ly, u, Ly.w, Ly.h);
       if (M) { g.transform(M[0], M[1], M[2], M[3], M[4], M[5]); g.drawImage(Ly.c, 0, 0); }

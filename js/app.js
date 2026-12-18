@@ -250,6 +250,8 @@
       { t: "check", k: "horizon", l: "Synthwave sun with a glowing grid" },
       { t: "select", k: "scene", l: "Big scene behind the stickers", o: C.SCENES },
       { t: "select", k: "scene_cols", l: "Scene colours", o: C.SCENE_COLOURS },
+      { t: "select", k: "scene_stk", l: "Stickers with a scene", o: C.SCENE_STICKERS },
+      { t: "note", l: "Little worlds like the Snow village, Aquarium and Fairy garden sit at the bottom - inside the glitter jar when it is on." },
       { t: "button", l: "Retro CRT look", set: { scan: 55, split: 45, glitch: 25, grain: 25, vig: 30 } }]],
     ["paper", "Paper", [
       { t: "note", l: "Straight lines like writing paper. They sit between the waves and the stickers." },
