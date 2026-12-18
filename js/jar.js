@@ -346,15 +346,18 @@
   function hsvRgb(hh, s, v) { var c = C.hsvToRgb(hh, s, v); return [255 * c[0], 255 * c[1], 255 * c[2]]; }
 
   // layered water: seven layers from the surface down, level with it. Rainbow: lilac, lavender, sky, mint, lemon,
-  // peach, pink (a little more than pastel, as the water is see-through); or shades around the water's colour, the hue
-  // stepping along and lighter toward the top
+  // peach, pink (a little more than pastel, as the water is see-through); or shades of the water's colour: a pale tint
+  // at the top to a deep shade at the bottom, so every layer shows (a dark colour like Night goes darker still)
   var RAINBOW = [[194, 133, 255], [148, 148, 255], [102, 189, 255], [97, 235, 168], [255, 224, 77], [255, 158, 102], [255, 112, 179]];
   function layerColours(mode, col) {
     if (mode !== 2) return RAINBOW;
-    var hsv = rgbToHsv(col), out = [];
+    var hsv = rgbToHsv(col), out = [], dark = hsv[2] < 0.6;
+    var sLo = 0.08 + 0.2 * hsv[1], sHi = clamp(0.5 + 0.6 * max(hsv[1], 0.2), 0, 1);
+    var vTop = dark ? 0.9 : 1, vBot = dark ? max(0.2, hsv[2] * 0.5) : 0.56;
     for (var i = 0; i < 7; i++) {
-      var k = i / 6;
-      out.push(hsvRgb(frac(hsv[0] + (k - 0.5) * 0.22), clamp(max(hsv[1], 0.45) * (0.65 + 0.35 * k), 0, 1), 1 + (max(hsv[2], 0.55) - 1) * k * 0.6));
+      var k = i / 6, zz = i % 2 ? 1 : -1;      // (every other layer a touch warmer and paler, so the stripes show)
+      out.push(hsvRgb(frac(hsv[0] + (k - 0.5) * 0.06 + zz * 0.025), clamp(sLo + (sHi - sLo) * pow(k, 0.8) - zz * 0.07, 0, 1),
+                      clamp(vTop + (vBot - vTop) * pow(k, 1.1) + zz * 0.035, 0, 1)));
     }
     return out;
   }

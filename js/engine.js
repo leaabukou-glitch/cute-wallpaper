@@ -29,7 +29,7 @@
   C.FRAMES = ["Off", "Rounded card", "Scalloped", "Stitched", "Pixel", "Hearts", "Taped corners"];
   C.DECO_COLOURS = ["Auto", "White", "Pink", "Mint", "Blue", "Dark"];
   var DECO_RGB = { "White": [255, 255, 255], "Pink": [255, 150, 190], "Mint": [150, 225, 195], "Blue": [140, 195, 250], "Dark": [60, 40, 90] };
-  C.CARD_POS = ["Top right", "Top left", "Bottom right", "Bottom left"];
+  C.CARD_POS = ["Top right", "Top left", "Bottom right", "Bottom left", "Middle right", "Middle left"];
   C.CARD_STYLES = ["Yellow note", "Pink note", "Mint note", "Blue note", "Notebook page", "Index card"];
   var NOTE_RGB = { "Yellow note": [255, 243, 160], "Pink note": [255, 206, 224], "Mint note": [196, 242, 222], "Blue note": [205, 228, 255] };
   var TAPE_RGB = { "Yellow note": [255, 160, 195], "Pink note": [150, 220, 190], "Mint note": [255, 160, 195], "Blue note": [255, 214, 110],
@@ -46,13 +46,13 @@
 
   C.DEFAULTS = {
     base: "pink", cols: null, seed: 1, res: "This screen", kinds: null, zones: [],
-    smooth: 0, waves: 8, wave: 100, size: 100, big: 100, tiny: 100, faces: true,
+    smooth: 0, waves: 8, wave: 100, size: 100, big: 100, tiny: 100, huge: 0, faces: true,
     holo: 35, glass: 0, shine: 35, chrome: 0, glitter: 0,
     scan: 0, split: 0, glitch: 0, grain: 0, vig: 0, horizon: false,
-    tag: "", tag_pos: "Bottom right", tag_size: 100, logo: "None", logo_side: "Left", logo_file: "",
+    tag: "", tag_pos: "Bottom right", tag_size: 100, tag_y: 0, logo: "None", logo_side: "Left", logo_file: "",
     paper: "Off", paper_col: "Auto", paper_gap: 56, paper_str: 45, paper_thick: 100,
     pattern: "Off", pattern_col: "Auto", pattern_size: 100, pattern_str: 55, frame: "Off", frame_col: "Auto", frame_w: 100,
-    card: false, card_pos: "Top right", card_style: "Yellow note", card_size: 100, card_tilt: -2, card_tape: true,
+    card: false, card_pos: "Top right", card_style: "Yellow note", card_size: 100, card_tilt: -2, card_tape: true, card_y: 0, phone_safe: true,
     card_msg: C.MSG_NAMES[0], card_own: "", show_msg: true, show_mood: true, show_rem: true,
     mood_words: "YAY,GOOD,OK,UGH,MONTAG", rem1: "TRINK WASSER", rem2: "PAUSE MACHEN", rem3: "KURZ DEHNEN", rem4: "AUGEN AUSRUHEN",
     mine: "", mine_share: 30, mine_tiny: false, surprise_style: "Calm"
@@ -159,6 +159,9 @@
   }
 
   // ================================================================== the name tag
+  // A phone picture (much taller than wide) keeps the tag and the card clear of the phone's clock bar at the top and
+  // its dock and search bar at the bottom, where the home screen would cover them.
+  function isTall(cfg) { return cfg.phone_safe && cfg.h >= 1.6 * cfg.w; }
   function tagBoxes(cfg, cells, wc, hc, hasLogo, cell) {
     var w = cfg.w, h = cfg.h, padx = 3.2 * cell, pady = 2.4 * cell, lg = 11.9 * cell, th = hc * cell + 2 * pady, tw;
     if (hasLogo) th = Math.max(th, lg + 2.6 * cell);
@@ -166,9 +169,10 @@
     if (hasLogo && wc > 0) tw = lpad + lg + gap + textw + padx;
     else if (hasLogo) tw = th;
     else tw = textw + 2 * padx;
-    var pos = cfg.tag_pos || "Bottom right", mx = 0.035 * w, my = 0.045 * h, bottom = 0.075 * h;
+    var pos = cfg.tag_pos || "Bottom right", tall = isTall(cfg), mx = 0.035 * w, my = tall ? 0.06 * h : 0.045 * h, bottom = tall ? 0.175 * h : 0.075 * h;
     var x0 = pos.indexOf("right") >= 0 ? w - mx - tw : pos.indexOf("left") >= 0 ? mx : (w - tw) / 2.0;
     var y0 = pos.indexOf("Bottom") >= 0 ? h - bottom - th : pos.indexOf("Top") >= 0 ? my : (h - th) / 2.0;
+    if (cfg.tag_y) y0 = Math.max(0.0, Math.min(h - th, y0 + cfg.tag_y * h));   // moved up or down by hand
     var L = { x0: x0, y0: y0, x1: x0 + tw, y1: y0 + th, cell: cell, cells: cells, logo: null, text_x: x0 + padx, text_y: y0 + (th - hc * cell) / 2.0 };
     if (hasLogo) {
       var lx;
@@ -271,6 +275,17 @@
       }
       return true;
     }
+    var huge = [];                            // big stickers (if wanted) find their spots first, with their own dice; the others
+    if (cfg.huge > 0 && cfg.bigs.length) {    // fill in around them. They are drawn last. With none, nothing changes.
+      var rh = new PyRandom(seed * 7 + 5), nh = trunc(4 * cfg.huge * area + 0.5);
+      for (var a = 0; a < nh * 60 && huge.length < nh; a++) {
+        var hs = rh.uniform(125, 185) * scale, hx = rh.uniform(0.06, 0.94) * w, hy = rh.uniform(0.04, 0.96) * h, hr = hs * 1.3;
+        if (free(hx, hy, hr, 30 * scale)) {
+          placed.push([hx, hy, hr]);
+          huge.push([rh.choice(cfg.bigs), hx, hy, hs, rh.uniform(-0.25, 0.25), true]);
+        }
+      }
+    }
     [[cfg.bigs, trunc(26 * cfg.big * area), 62, 92, 26, true], [cfg.smalls, trunc(90 * cfg.tiny * area), 13, 30, 14, false]].forEach(function (g) {
       var makers = g[0], count = g[1];
       if (!makers.length) return;
@@ -286,7 +301,7 @@
         }
       }
     });
-    return jobs;
+    return huge.length ? jobs.concat(huge) : jobs;
   }
   C.makeJobs = makeJobs;
   C.zoneRects = zoneRects;
@@ -997,9 +1012,20 @@
     b = buildCard(cfg, W, -b[1] / 2.0, padl, padr, topExtra);
     var ops = b[0], H = b[1], w = cfg.w, h = cfg.h, F = Math.min(w / 1920.0, h / 1080.0) * cfg.card_size, ang = cfg.card_tilt * (Math.PI / 180);
     var rw = W * F, rh = H * F, bw = abs(rw * Math.cos(ang)) + abs(rh * Math.sin(ang)), bh = abs(rw * Math.sin(ang)) + abs(rh * Math.cos(ang));
-    var ft = frameThickness(cfg), mx = 0.025 * w + ft, my = 0.035 * h + ft, pos = cfg.card_pos;
+    var tall = isTall(cfg), ft = frameThickness(cfg), mx = 0.025 * w + ft, my = (tall ? 0.06 : 0.035) * h + ft, pos = cfg.card_pos;
     var cx = pos.indexOf("right") >= 0 ? w - mx - bw / 2.0 : mx + bw / 2.0;
-    var cy = pos.indexOf("Top") >= 0 ? my + bh / 2.0 : h - my - 0.04 * h - bh / 2.0;
+    var cy = pos.indexOf("Top") >= 0 ? my + bh / 2.0 : pos.indexOf("Middle") >= 0 ? h / 2.0 : h - my - (tall ? 0.115 : 0.04) * h - bh / 2.0;
+    function inside(y) { return Math.max(bh / 2.0, Math.min(h - bh / 2.0, y)); }
+    if (cfg.card_y) cy = inside(cy + cfg.card_y * h);   // moved up or down by hand
+    var T = tagLayout(cfg), gap = 0.015 * Math.min(w, h);
+    if (T && cx - bw / 2.0 < T.x1 + gap && cx + bw / 2.0 > T.x0 - gap && cy - bh / 2.0 < T.y1 + gap && cy + bh / 2.0 > T.y0 - gap) {
+      // it would sit on the name tag: it moves past it (down if it is lower than the tag, else up; the other way if
+      // there is no room)
+      var down = T.y1 + gap + bh / 2.0, up = T.y0 - gap - bh / 2.0, goDown = cy >= (T.y0 + T.y1) / 2.0;
+      if (goDown && down > h - bh / 2.0) goDown = false;
+      else if (!goDown && up < bh / 2.0) goDown = true;
+      cy = inside(goDown ? down : up);
+    }
     var L = { ops: ops, W: W, H: H, F: F, cx: cx, cy: cy, ang: ang, style: style, padl: padl, rect: [cx - bw / 2.0, cy - bh / 2.0, cx + bw / 2.0, cy + bh / 2.0] };
     cfg._card = L;
     return L;
@@ -1174,10 +1200,10 @@
     names.forEach(function (n) { (C.SMALL[n] || []).forEach(function (m) { smalls.push(m); }); });
     return {
       w: wh[0], h: wh[1], seed: trunc(+S.seed), colours: cols, acc: acc, base: base, world: world, smooth: pc("smooth"), waves: trunc(+S.waves), wave_size: pc("wave"),
-      size: pc("size"), big: pc("big"), tiny: pc("tiny"), faces: !!S.faces,
+      size: pc("size"), big: pc("big"), tiny: pc("tiny"), huge: pc("huge") || 0, faces: !!S.faces,
       glass: pc("glass"), holo: pc("holo"), shine: pc("shine"), chrome: pc("chrome"), glitter: pc("glitter"),
       scan: pc("scan"), split: pc("split"), glitch: pc("glitch"), grain: pc("grain"), vig: pc("vig"),
-      horizon: !!S.horizon, zones: (S.zones || []).slice(), tag: S.tag || "", tag_pos: S.tag_pos, tag_size: pc("tag_size"),
+      horizon: !!S.horizon, zones: (S.zones || []).slice(), tag: S.tag || "", tag_pos: S.tag_pos, tag_size: pc("tag_size"), tag_y: pc("tag_y") || 0,
       logo: C.LOGOS.indexOf(S.logo) >= 0 ? S.logo : "None", logo_side: S.logo_side, logo_file: S.logo_file || "",
       paper: pick(S.paper, C.PAPER_STYLES, "Off"), paper_col: S.paper_col, paper_gap: parseFloat(S.paper_gap),
       paper_str: pc("paper_str"), paper_thick: pc("paper_thick"), foam: look.foam || null, rims: look.rims || null,
@@ -1185,7 +1211,7 @@
       pattern: pick(S.pattern, C.PATTERNS, "Off"), pattern_col: S.pattern_col, pattern_size: pc("pattern_size"), pattern_str: pc("pattern_str"),
       frame: pick(S.frame, C.FRAMES, "Off"), frame_col: S.frame_col, frame_w: pc("frame_w"),
       card: !!S.card, card_pos: pick(S.card_pos, C.CARD_POS, "Top right"), card_style: pick(S.card_style, C.CARD_STYLES, "Yellow note"),
-      card_size: pc("card_size"), card_tilt: parseFloat(S.card_tilt), card_tape: !!S.card_tape,
+      card_size: pc("card_size"), card_tilt: parseFloat(S.card_tilt), card_tape: !!S.card_tape, card_y: pc("card_y") || 0, phone_safe: S.phone_safe !== false,
       card_msg: S.card_msg, card_own: S.card_own || "", show_msg: !!S.show_msg, show_mood: !!S.show_mood, show_rem: !!S.show_rem,
       mood_words: S.mood_words || "", rems: [S.rem1, S.rem2, S.rem3, S.rem4],
       mine: (S.mine || "").split("|").filter(function (p) { return p; }), mine_share: pc("mine_share"), mine_tiny: !!S.mine_tiny
