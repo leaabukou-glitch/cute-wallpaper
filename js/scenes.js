@@ -19,6 +19,8 @@
   C.SCENES = ["Off", "Synth sun", "Red galaxy", "Neon city", "Ringed planet", "Moon and stars", "Northern lights", "Pastel rainbow"];
   var ALIAS = { "Moon over the sea": "Moon and stars", "Rainbow and clouds": "Pastel rainbow" };   // (names of the first version)
   C.sceneName = function (n) { n = ALIAS[n] || n; return C.SCENES.indexOf(n) > 0 ? n : "Off"; };
+  // the sky and floor in the scene's own colours, in the picture's gradient colours, or in those colours made night-dark
+  C.SCENE_COLOURS = ["The scene's own", "My gradient colours", "My colours, at night"];
 
   function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
   function smooth(x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }
@@ -78,11 +80,26 @@
   }
 
   // ---------------------------------------------------------------- the parts every scene shares
-  function Parts(w, h) {
+  function Parts(w, h, cfg) {
     this.w = w; this.h = h; this.S = min(w, h); this.sc = sqrt(w * h) / 1440;
     this.yh = trunc(h * 0.64);                // the horizon (where the synthwave sun's horizon is)
     this.back = null; this.front = null; this.sky = []; this.stars = []; this.grid = null;
+    this.mode = max(0, C.SCENE_COLOURS.indexOf(cfg && cfg.scene_cols));   // 1: your gradient, 2: your colours at night
+    this.cols = cfg && cfg.colours && cfg.colours.length === 3 ? cfg.colours : null;
+    this.acc = (cfg && cfg.acc) || [];
+    if (!this.cols) this.mode = 0;
   }
+  function vivid(c) {                         // a colour made bright and colourful (for neon lines)
+    var mx = max(c[0], c[1], c[2]), mn = min(c[0], c[1], c[2]), d = mx - mn, hh = 0;
+    if (d) hh = mx === c[0] ? ((c[1] - c[2]) / d) % 6 : mx === c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4;
+    var k = C.hsvToRgb((hh / 6 + 1) % 1, d ? max(0.6, d / mx) : 0, 1);
+    return [255 * k[0], 255 * k[1], 255 * k[2]];
+  }
+  Parts.prototype.mostColourful = function () {
+    var best = this.cols[0], bs = -1;
+    this.cols.concat(this.acc).forEach(function (c) { var s = max(c[0], c[1], c[2]) - min(c[0], c[1], c[2]); if (s > bs) { bs = s; best = c; } });
+    return best;
+  };
   Parts.prototype.layer = function (pic, o) {  // a sky picture and how it moves
     var L = { pic: pic, cx: 0, cy: 0, tilt: 0, sx: 1, sy: 1, spin: 0, rot0: 0, a: 1, pa: 0, pm: 1, ph: 0, scroll: 0, x: 0, y: 0,
               bob: 0, bm: 1, orx: 0, ory: 0, half: 0, top: false };
@@ -91,11 +108,22 @@
     return L;
   };
   Parts.prototype.skyBack = function (top, bot, aTop, aBot) {   // a night sky over the whole picture down to the horizon
-    var yh = this.yh, b = this.back = NP(this.w, yh + 2);
-    rows(b, 0, yh + 2, function (y) { var t = y / yh, c = mix(top, bot, pow(t, 1.2)); return [c[0], c[1], c[2], aTop + (aBot - aTop) * t]; });
+    if (this.mode === 1) return;               // (your gradient and its waves are the sky)
+    var yh = this.yh, b = this.back = NP(this.w, yh + 2), cs = this.cols, night = [12, 6, 30], mode = this.mode;
+    rows(b, 0, yh + 2, function (y) {
+      var t = y / yh, c;
+      if (mode === 2) { c = mix(C.lerp3(cs[0], cs[1], cs[2], t * 0.9), night, 0.74 - 0.28 * t); return [c[0], c[1], c[2], 0.94]; }
+      c = mix(top, bot, pow(t, 1.2));
+      return [c[0], c[1], c[2], aTop + (aBot - aTop) * t];
+    });
   };
   Parts.prototype.floor = function (c0, c1, line, glow, ga) {   // the synthwave floor: its lines toward the horizon are still,
     var w = this.w, h = this.h, yh = this.yh, sc = this.sc, f = this.front || (this.front = NP(w, h)), y;   // the ones across roll
+    if (this.mode) {                          // in your colours: the floor from your gradient's last colour
+      var bot = this.cols[2], light = C.luma(bot) > 150, neon = vivid(this.mostColourful());
+      if (this.mode === 1) { c0 = bot; c1 = mix(bot, INK, 0.45); line = light ? WHITE : neon; glow = WHITE; ga = light ? 0.85 : 1; }
+      else { c0 = mix(bot, [12, 6, 30], 0.6); c1 = mix(bot, [4, 2, 12], 0.9); line = neon; glow = mix(neon, WHITE, 0.4); ga = 1; }
+    }
     rows(f, yh, h, function (yy) { var t = (yy - yh) / max(1, h - yh), c = mix(c0, c1, pow(t, 0.7)); return [c[0], c[1], c[2], 1]; });
     var dyMax = trunc(6 * sc);
     for (var dy = -dyMax - 1; dy < dyMax + 2; dy++) {          // the glowing horizon
@@ -397,11 +425,12 @@
       P.floor([255, 206, 232], [206, 186, 255], [255, 255, 255], [255, 255, 255], 0.85);
     }
   };
-  function build(w, h, name, seed) {
-    var fn = BUILD[C.sceneName(name)];
+  function build(w, h, cfg) {
+    var fn = BUILD[C.sceneName(cfg.scene)];
     if (!fn) return null;
-    var P = new Parts(w, h);
-    fn(P, new PyRandom(seed * 389 + 61));
+    var P = new Parts(w, h, cfg);
+    fn(P, new PyRandom(cfg.seed * 389 + 61));
+    if (P.mode === 2 && !P.back) P.skyBack();   // (at night every scene gets a sky in your colours)
     return P;
   }
 
@@ -477,7 +506,7 @@
 
   // ---------------------------------------------------------------- the still picture: the scene at the start of the loop
   C.drawScene = function (pic, cfg) {
-    var P = build(pic.w, pic.h, cfg.scene, cfg.seed);
+    var P = build(pic.w, pic.h, cfg);
     if (!P) return;
     pic.track = false;
     if (P.back) drawPicT(pic, P.back, [1, 0, 0, 1, 0, 0], 1);
@@ -494,7 +523,7 @@
 
   // ---------------------------------------------------------------- the live wallpaper's scene (for live.js and the app)
   C.sceneLive = function (cfg) {
-    var P = build(cfg.w, cfg.h, cfg.scene, cfg.seed);
+    var P = build(cfg.w, cfg.h, cfg);
     if (!P) return null;
     function full(p) { return p ? { w: p.w, h: p.h, data: p.imageData() } : null; }
     return {

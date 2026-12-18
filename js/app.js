@@ -249,6 +249,7 @@
       { t: "slider", k: "vig", l: "Dark corners", lo: 0, hi: 100, st: 5, u: "%" },
       { t: "check", k: "horizon", l: "Synthwave sun with a glowing grid" },
       { t: "select", k: "scene", l: "Big scene behind the stickers", o: C.SCENES },
+      { t: "select", k: "scene_cols", l: "Scene colours", o: C.SCENE_COLOURS },
       { t: "button", l: "Retro CRT look", set: { scan: 55, split: 45, glitch: 25, grain: 25, vig: 30 } }]],
     ["paper", "Paper", [
       { t: "note", l: "Straight lines like writing paper. They sit between the waves and the stickers." },
