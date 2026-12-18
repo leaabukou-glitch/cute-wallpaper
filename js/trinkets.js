@@ -42,13 +42,25 @@
     return lg;
   }
   function edge(col) { return css(mixc(col, INK, 0.5), 0.9); }
+  var FILL_A = 1;                            // how solid the fills are (the Clear finish: see-through plastic)
   function fillOut(g, p, fill, col, lw) {
-    g.fillStyle = fill; g.fill(p);
-    g.lineWidth = lw || 0.05; g.strokeStyle = edge(col); g.stroke(p);
+    var a = g.globalAlpha;
+    g.globalAlpha = a * FILL_A; g.fillStyle = fill; g.fill(p);
+    g.globalAlpha = a; g.lineWidth = lw || 0.05; g.strokeStyle = edge(col); g.stroke(p);
   }
   function body(g, parts, fill, col, lw) {   // several shapes as one soft body: one outline all around, none inside
+    var a = g.globalAlpha;
     g.lineWidth = lw || 0.1; g.strokeStyle = edge(col);
     parts.forEach(function (p) { g.stroke(p); });
+    if (FILL_A < 1) {                        // see-through: the fills must not stack up where the parts overlap
+      var c = document.createElement("canvas"), m = g.getTransform();
+      c.width = g.canvas.width; c.height = g.canvas.height;
+      var cg = c.getContext("2d");
+      cg.setTransform(m); cg.fillStyle = fill;
+      parts.forEach(function (p) { cg.fill(p); });
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = a * FILL_A; g.drawImage(c, 0, 0); g.restore();
+      return;
+    }
     g.fillStyle = fill;
     parts.forEach(function (p) { g.fill(p); });
   }
@@ -265,9 +277,23 @@
     }
   };
 
-  // draws trinket `kind` in the colour col ([r, g, b]) into g (already moved to its middle and scaled to 1 = half its size)
-  C.drawTrinket = function (g, kind, col, back) {
+  // draws trinket `kind` in the colour col ([r, g, b]) into g (already moved to its middle and scaled to 1 = half its size);
+  // clear: see-through coloured plastic (outlines and faces stay solid)
+  C.drawTrinket = function (g, kind, col, back, clear) {
     g.lineJoin = "round"; g.lineCap = "round";
-    (DRAW[kind] || DRAW.icecream)(g, col, !!back);
+    FILL_A = clear ? 0.5 : 1;
+    try { (DRAW[kind] || DRAW.icecream)(g, col, !!back); } finally { FILL_A = 1; }
+  };
+  // a metal key ring and two chain links hanging down to y1 (for your own pictures as keychains)
+  C.drawKeyring = function (g, y1) {
+    var yr = y1 - 0.46;
+    g.lineJoin = "round"; g.lineCap = "round";
+    g.lineWidth = 0.075; g.strokeStyle = metal(g, -0.2, yr - 0.2, 0.2, yr + 0.2);
+    g.beginPath(); g.arc(0, yr, 0.19, 0, TAU); g.stroke();
+    g.lineWidth = 0.02; g.strokeStyle = "rgba(255,255,255,0.8)";
+    g.beginPath(); g.arc(0, yr, 0.19, PI * 1.1, PI * 1.45); g.stroke();
+    g.lineWidth = 0.04; g.strokeStyle = metal(g, -0.1, yr + 0.15, 0.1, y1);
+    g.stroke(ell(0, yr + 0.25, 0.045, 0.085)); g.stroke(rrect(-0.018, yr + 0.31, 0.018, y1 - 0.02, 0.015));
+    g.lineWidth = 0.035; g.stroke(circ(0, y1 + 0.03, 0.05));
   };
 })(CW);

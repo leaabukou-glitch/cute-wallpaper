@@ -70,6 +70,13 @@
                main: self.ctx.createPattern(s1, "repeat-x"), light: self.ctx.createPattern(s2, "repeat-x") };
     });
     ["under", "sheen", "top", "screen"].forEach(function (k) { self[k] = D[k] ? { x: D[k].x, y: D[k].y, c: canvasFor(D[k]) } : null; });
+    var SC = D.scene;                         // a big scene (scenes.js): still sky and front, moving pictures, stars, grid
+    this.scenePlan = SC ? {
+      back: SC.back ? { x: SC.back.x, y: SC.back.y, c: canvasFor(SC.back) } : null,
+      front: SC.front ? { x: SC.front.x, y: SC.front.y, c: canvasFor(SC.front) } : null,
+      sky: SC.sky.map(function (L) { var o = Object.assign({}, L); delete o.data; o.c = canvasFor(L); return o; }),
+      stars: SC.stars, grid: SC.grid
+    } : null;
     this.sprites = D.sprites.map(function (sp) {
       return { x: sp.x, y: sp.y, cx: sp.cx, cy: sp.cy, s: sp.s, big: sp.big, kind: sp.kind,
                img: canvasFor(sp), blinkImg: sp.blink ? canvasFor({ w: sp.w, h: sp.h, data: sp.blink }) : null };
@@ -194,6 +201,7 @@
     g.drawImage(this.grad, 0, 0, w, h);
     this.drawWaves(g, u, Lv, w, h);
     if (this.under) g.drawImage(this.under.c, this.under.x, this.under.y);
+    if (this.scenePlan) { this.drawScene(g, still ? 0 : u, w); g.setTransform(S, 0, 0, S, ox, oy); }
     if (jar) { jar.drawBehind(g, t, S, ox, oy); g.setTransform(S, 0, 0, S, ox, oy); }
     this.drawParticles(g, u, Lv, w, h, S, ox, oy);
     this.drawSprites(g, u, t, Lv, S, ox, oy);
@@ -208,6 +216,57 @@
     if (this.glitches.length && !still) this.drawGlitch(g, u, w);
     if (this.screen) g.drawImage(this.screen.c, this.screen.x, this.screen.y);
     if (split) this.drawSplit(ctx, W, H, D.split * w / 1920.0 * S);
+  };
+
+  // the big scene at u (0 to 1 = one loop): still sky, twinkling stars, turning / floating / scrolling pictures, the still
+  // front (floor, skyline, mountains), pictures over it, and the floor's lines rolling toward you
+  L.drawScene = function (g, u, w) {
+    var P = this.scenePlan, spark = this.spark, i;
+    if (P.back) g.drawImage(P.back.c, P.back.x, P.back.y);
+    for (i = 0; i < P.stars.length; i++) {
+      var s = P.stars[i], a = C.sceneStarAlpha(s, u);
+      if (s.sp) {
+        if (!spark) continue;
+        g.save(); g.globalAlpha = a; g.transform(s.r / 24, 0, 0, s.r / 24, s.x, s.y); g.drawImage(spark, -32, -32); g.restore();
+      } else {
+        g.fillStyle = "rgb(" + s.c[0] + "," + s.c[1] + "," + s.c[2] + ")";
+        g.globalAlpha = a * 0.2; g.beginPath(); g.arc(s.x, s.y, s.r * 2.4, 0, TAU); g.fill();
+        g.globalAlpha = a; g.beginPath(); g.arc(s.x, s.y, s.r, 0, TAU); g.fill();
+      }
+    }
+    g.globalAlpha = 1;
+    var self = this;
+    P.sky.forEach(function (Ly) { if (!Ly.top) self.drawSceneLayer(g, Ly, u); });
+    if (P.front) g.drawImage(P.front.c, P.front.x, P.front.y);
+    P.sky.forEach(function (Ly) { if (Ly.top) self.drawSceneLayer(g, Ly, u); });
+    var G = P.grid;
+    if (G) {
+      g.fillStyle = "rgb(" + G.col[0] + "," + G.col[1] + "," + G.col[2] + ")";
+      var mm = frac(G.m * u);
+      for (i = 0; i < G.n; i++) {
+        var t = Math.pow((i + mm) / G.n, G.p);
+        if (t <= 0.0015) continue;
+        var y = G.yh + t * (G.y1 - G.yh), th = G.th0 + (G.th1 - G.th0) * t, la = G.a * (0.35 + 0.55 * t);
+        g.globalAlpha = la * 0.16; g.fillRect(0, y - 1.5 * th, w, 3 * th);
+        g.globalAlpha = la; g.fillRect(0, y - th / 2, w, th);
+      }
+      g.globalAlpha = 1;
+    }
+  };
+  L.drawSceneLayer = function (g, Ly, u) {
+    var a = C.sceneAlpha(Ly, u);
+    if (a <= 0.003) return;
+    g.save();
+    g.globalAlpha = min(1, a);
+    if (Ly.scroll) {                          // a picture as wide as the scene that repeats across: it scrolls sideways
+      var off = frac(Ly.scroll * u) * Ly.w, by = Ly.bob ? Ly.bob * sin(TAU * Ly.bm * u + Ly.ph) : 0;
+      g.drawImage(Ly.c, Ly.x - off, Ly.y + by);
+      g.drawImage(Ly.c, Ly.x - off + Ly.w, Ly.y + by);
+    } else {
+      var M = C.sceneMatrix(Ly, u, Ly.w, Ly.h);
+      if (M) { g.transform(M[0], M[1], M[2], M[3], M[4], M[5]); g.drawImage(Ly.c, 0, 0); }
+    }
+    g.restore();
   };
 
   L.drawWaves = function (g, u, Lv, w, h) {

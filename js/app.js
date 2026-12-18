@@ -574,7 +574,7 @@
       });
       return box;
     }
-    var shapes = picks(C.JAR_SHAPES, "shapes"), trinkets = picks(C.TRINKETS, "tkinds");
+    var shapes = picks(C.JAR_SHAPES, "shapes"), trinkets = picks(C.TRINKETS, "tkinds"), finishes = picks(C.TRINKET_FINISHES, "tfinish");
     var shake = el("button", { type: "button", class: "btn primary", html: icon("jar") + "<span>Shake!</span>" });
     shake.addEventListener("click", function () { shakeNow(1.1); });
     var jarOn = lcheck("Glitter jar - water, glitter and cute sequins", "jar", true, function (on) { if (on && !liveOn) setLive(true); });
@@ -591,7 +591,9 @@
       el("h3", { text: "Sequin shapes" }), shapes,
       choice("Trinkets in the water", "trinkets", C.TRINKET_AMOUNTS, true),
       el("h3", { text: "Trinkets" }), trinkets,
+      el("h3", { text: "Trinket finishes (mixed)" }), finishes,
       lcheck("My own pictures float in the jar too (from the Mine tab)", "jar_mine", true),
+      choice("My pictures in the jar look like", "mine_style", [["charm", "Charms with a white edge"], ["keychain", "Keychains with a ring"]], true),
       choice("Glitter, sequin and trinket colours", "palette", C.JAR_PALETTES.map(function (n) { return [n, n]; }), true),
       choice("Depth of field (like a camera)", "dof", [[0, "Off"], [1, "Soft"], [2, "Dreamy"]], true),
       choice("After a shake", "settle", [["sink", "It sinks slowly to the bottom"], ["float", "It keeps floating"]], true),

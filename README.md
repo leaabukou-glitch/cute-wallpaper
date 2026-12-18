@@ -7,8 +7,9 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
 - 17 themes (pink, space, ocean, sakura, arcade, stationery ...) with their own stickers
 - Surprise me! in three styles: Calm, Balanced or Wild
 - holographic foil, glass, chrome, glitter, retro CRT looks, a synthwave sun
-- big scenes behind the stickers: a red galaxy, a ringed planet, the moon over the sea, a rainbow in the clouds,
-  northern lights and a neon city (they mix with the synthwave sun too)
+- big synthwave scenes behind the stickers, with a neon grid floor - and in Live they move: the grid rolls toward you,
+  a red galaxy turns, a neon city's windows blink, a moon goes round a ringed planet, stars twinkle around a smiling
+  moon, northern lights wave over neon mountains, smiling clouds drift past a pastel rainbow (or just the synth sun)
 - stickers up to 250%, and a few extra-big stickers if you like
 - writing-paper lines, patterns and frames, a name tag with a logo, a desk card with encouragements, a mood row and reminders;
   on a phone picture the tag and the card keep clear of the clock and the app dock, and the card steps out of the tag's way
@@ -23,7 +24,8 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   Depth of field (Soft / Dreamy) keeps the stickers sharp, softens the glitter behind them and turns a few pieces at the
   front glass into big round lights, like a camera's bokeh.
   Trinkets in the water: ice cream, jelly, gummy bears, keychains, plush bears and bunnies, little game consoles,
-  cartridges and controllers (all our own designs) - and your own pictures (from the Mine tab) can float in it too
+  cartridges and controllers (all our own designs), in mixed finishes (normal, clear, shiny, holo, glitter, pearl) - and
+  your own pictures (from the Mine tab) can float in it too, as charms or as keychains with a ring
 
 Everything happens in your browser. Your pictures and favourites stay there; nothing is uploaded.
 
@@ -48,7 +50,7 @@ Plain HTML, CSS and JavaScript - no build step, no libraries. It also works offl
 | `js/pic.js` | the picture and the shapes the stickers are made of (signed distance shapes, soft edges) |
 | `js/stickers.js` | every sticker, the themes and their worlds |
 | `js/engine.js` | settings to picture: background, waves, paper, patterns, stickers, sheen, frames, tag, card, looks; Surprise me!; the live wallpaper's layers |
-| `js/scenes.js` | the big scenes behind the stickers (galaxy, planet, moon and sea, rainbow, northern lights, neon city) |
+| `js/scenes.js` | the big synthwave scenes: their still layers, moving pictures, twinkling stars and rolling grid (the still picture is the start of the loop) |
 | `js/live.js` | the live wallpaper player (movement, particles, twinkles, light sweep, video recording) |
 | `js/trinkets.js` | the trinkets that can float in the glitter jar (drawn on a canvas, in the jar's colours) |
 | `js/jar.js` | the glitter jar: water, glitter, sequins, trinkets, bubbles and shaking (mouse, touch, phone motion, keys) |

@@ -91,6 +91,16 @@
           return o;
         }),
         shoot: L.shoot,
+        scene: L.scenePlan ? {                // a big scene: still layers, moving pictures, stars and the rolling grid
+          back: L.scenePlan.back ? { x: L.scenePlan.back.x, y: L.scenePlan.back.y, img: file(L.scenePlan.back.c) } : null,
+          front: L.scenePlan.front ? { x: L.scenePlan.front.x, y: L.scenePlan.front.y, img: file(L.scenePlan.front.c) } : null,
+          sky: L.scenePlan.sky.map(function (Ly) {
+            var o = pick(Ly, ["w", "h", "cx", "cy", "tilt", "sx", "sy", "spin", "rot0", "a", "pa", "pm", "ph", "scroll", "x", "y", "bob", "bm", "orx", "ory", "half", "top"]);
+            o.img = file(Ly.c);
+            return o;
+          }),
+          stars: L.scenePlan.stars, grid: L.scenePlan.grid
+        } : null,
         jar: J ? {
           base: J.base,
           items: J.items.map(function (it) {

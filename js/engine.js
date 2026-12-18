@@ -1203,7 +1203,7 @@
       size: pc("size"), big: pc("big"), tiny: pc("tiny"), huge: pc("huge") || 0, faces: !!S.faces,
       glass: pc("glass"), holo: pc("holo"), shine: pc("shine"), chrome: pc("chrome"), glitter: pc("glitter"),
       scan: pc("scan"), split: pc("split"), glitch: pc("glitch"), grain: pc("grain"), vig: pc("vig"),
-      horizon: !!S.horizon, scene: C.SCENES && C.SCENES.indexOf(S.scene) > 0 ? S.scene : "Off", zones: (S.zones || []).slice(), tag: S.tag || "", tag_pos: S.tag_pos, tag_size: pc("tag_size"), tag_y: pc("tag_y") || 0,
+      horizon: !!S.horizon, scene: C.sceneName ? C.sceneName(S.scene) : "Off", zones: (S.zones || []).slice(), tag: S.tag || "", tag_pos: S.tag_pos, tag_size: pc("tag_size"), tag_y: pc("tag_y") || 0,
       logo: C.LOGOS.indexOf(S.logo) >= 0 ? S.logo : "None", logo_side: S.logo_side, logo_file: S.logo_file || "",
       paper: pick(S.paper, C.PAPER_STYLES, "Off"), paper_col: S.paper_col, paper_gap: parseFloat(S.paper_gap),
       paper_str: pc("paper_str"), paper_thick: pc("paper_thick"), foam: look.foam || null, rims: look.rims || null,
@@ -1227,8 +1227,8 @@
     background(pic, cfg, k);
     drawPattern(pic, cfg);
     drawPaper(pic, cfg);
-    if (cfg.scene !== "Off" && C.drawScene) C.drawScene(pic, cfg);
     if (cfg.horizon) horizon(pic);
+    if (cfg.scene !== "Off" && C.drawScene) C.drawScene(pic, cfg);   // (over the synthwave sun, like the live wallpaper)
     var glass = cfg.glass, shine = cfg.shine, chrome = cfg.chrome, rims = cfg.rims;
     pic.track = glass > 0 || chrome > 0;
     var jobs = useMine(cfg, makeJobs(cfg));
@@ -1266,6 +1266,7 @@
   // Everything that stays still is drawn once into see-through layers; every sticker becomes its own little
   // picture (a sprite) that the live player can move. The layers stack exactly like the still picture.
   function layer(cfg) { return new C.Pic(cfg.w, cfg.h, true); }
+  C.cropLayer = function (p) { return crop(p); };
   function crop(pic) {                        // the smallest box that holds everything drawn in a see-through layer
     var w = pic.w, h = pic.h, AL = pic.alpha, x0 = w, x1 = -1, y0 = h, y1 = -1;
     for (var y = 0; y < h; y++) {
@@ -1335,9 +1336,9 @@
     var under = layer(cfg);                   // pattern, paper lines and the synthwave horizon (between the waves and the stickers)
     drawPattern(under, cfg);
     drawPaper(under, cfg);
-    if (cfg.scene !== "Off" && C.drawScene) C.drawScene(under, cfg);
     if (cfg.horizon) horizon(under);
     out.under = crop(under);
+    out.scene = cfg.scene !== "Off" && C.sceneLive ? C.sceneLive(cfg) : null;   // a big scene: its still and moving parts
     if (progress) progress("stickers", 0);
     var jobs = useMine(cfg, makeJobs(cfg));
     out.sprites = jobs.map(function (j, idx) {
