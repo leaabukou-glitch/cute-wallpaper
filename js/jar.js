@@ -35,7 +35,9 @@
   C.JAR_PALETTES = Object.keys(PALETTES).concat(["Like the picture"]);
   C.JAR_DEFAULTS = { jar: false, water: true, water_col: "#8ccbff", water_str: 45, water_lvl: 90, shimmer: true,
                      glitter: 2, sequins: 2, shapes: "star,heart,moon,flower,dot,fish,butterfly,shell", palette: "Rainbow",
-                     settle: "sink", autoshake: true, dof: 0, layers: 0 };
+                     settle: "sink", autoshake: true, dof: 0, layers: 0,
+                     trinkets: 0, tkinds: (C.TRINKETS || []).map(function (q) { return q[0]; }).join(","), jar_mine: false };
+  C.TRINKET_AMOUNTS = [[0, "Off"], [1, "A few"], [2, "Some"], [3, "Lots"]];
   C.WATER_LAYERS = [[0, "Plain"], [1, "Rainbow layers"], [2, "Layers in shades of the colour"]];
 
   // ------------------------------------------------------------------ little pictures, drawn once
@@ -175,6 +177,59 @@
   }
   var SOFT = { sequin: [0, 3, 6], glitter: [0, 10, 18] };   // how soft the pieces behind are (Soft, Dreamy)
 
+  // trinkets are drawn three times as fine as sequins; TUNIT = how many of their picture's pixels make one "size"
+  var TR = 3, TUNIT = SP * TR;
+  var mineCv = {}, mineSil = {};
+  function minePicture(g, id) {              // your own picture as a little charm with a white edge
+    var im = C.IMAGES && C.IMAGES[id];
+    if (!im) return;
+    var c = mineCv[id], s = mineSil[id];
+    if (!c) {
+      c = mineCv[id] = document.createElement("canvas"); c.width = im.w; c.height = im.h;
+      c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(im.px), im.w, im.h), 0, 0);
+      s = mineSil[id] = document.createElement("canvas"); s.width = im.w; s.height = im.h;
+      var sg = s.getContext("2d");
+      sg.drawImage(c, 0, 0); sg.globalCompositeOperation = "source-in"; sg.fillStyle = "#fff"; sg.fillRect(0, 0, im.w, im.h);
+    }
+    var k = 1.8 / max(im.w, im.h), pw = im.w * k, ph = im.h * k, e = 0.065;
+    g.save();
+    g.shadowColor = "rgba(90,60,110,0.3)"; g.shadowBlur = 3;
+    for (var a = 0; a < 12; a++) g.drawImage(s, -pw / 2 + e * cos(a * TAU / 12), -ph / 2 + e * sin(a * TAU / 12), pw, ph);
+    g.restore();
+    g.drawImage(c, -pw / 2, -ph / 2, pw, ph);
+  }
+  function trinketBase(kind, col, back) {
+    var n = (SP + 2 * PAD) * TR, c = canvas(n), g = c.getContext("2d");
+    g.translate(n / 2, n / 2);
+    g.scale(SP / 2 * TR, SP / 2 * TR);
+    if (kind.indexOf("mine:") === 0) minePicture(g, kind.slice(5));
+    else C.drawTrinket(g, kind, col, back);
+    return c;
+  }
+  function trinketImage(kind, col, side) {   // side as for sequinImage: "front", "back", "flash" or "holo"
+    var c = trinketBase(kind, col, side === "back"), g;
+    if (side === "front") return c;
+    if (side === "back") {                   // its back: a little paler
+      g = c.getContext("2d");
+      g.globalCompositeOperation = "source-atop"; g.fillStyle = "rgba(236,238,248,0.28)"; g.fillRect(0, 0, c.width, c.height);
+      return c;
+    }
+    var n = c.width, s = canvas(n), sg = s.getContext("2d");
+    sg.drawImage(c, 0, 0);
+    sg.globalCompositeOperation = "source-in";
+    if (side === "holo") {
+      var hg = sg.createLinearGradient(0, 0, n, n);
+      ["#ff8fd0", "#ffe58a", "#8ff5c8", "#8fc8ff", "#d29bff", "#ff8fd0"].forEach(function (q, i) { hg.addColorStop(i / 5, q); });
+      sg.fillStyle = hg; sg.fillRect(0, 0, n, n);
+      return s;
+    }
+    sg.fillStyle = "#fff"; sg.fillRect(0, 0, n, n);
+    var o = canvas(n), og = o.getContext("2d");   // flash: a soft white glow of its outline (gentler than a sequin's)
+    og.shadowColor = "rgba(255,255,255,0.9)"; og.shadowBlur = PAD * 0.9 * TR; og.globalAlpha = 0.5;
+    og.drawImage(s, 0, 0);
+    return o;
+  }
+
   function bubbleImage() {
     var n = 48, c = canvas(n), g = c.getContext("2d"), r = n / 2 - 2;
     var rg = g.createRadialGradient(n / 2, n / 2, r * 0.55, n / 2, n / 2, r);
@@ -237,14 +292,15 @@
     var D = this.D, o = this.live.opts, w = D.w, h = D.h, base = min(w / 1920.0, h / 1080.0);
     var area = w * h / (1920.0 * 1080.0) / (base * base);
     var nSeq = o.jar ? Math.round([0, 18, 36, 64][o.sequins | 0] * area) : 0, nGl = o.jar ? Math.round([0, 120, 260, 460][o.glitter | 0] * area) : 0;
-    var key = [w, h, D.seed, nSeq, nGl, o.settle, o.water, o.water_lvl].join("|");
-    var look = [key, o.shapes, o.palette, o.jar ? o.dof | 0 : 0].join("|");
+    var nTr = o.jar ? Math.round([0, 2.5, 5, 8][o.trinkets | 0] * area) : 0;
+    var key = [w, h, D.seed, nSeq, nGl, o.settle, o.water, o.water_lvl].join("|") + (nTr ? "|" + nTr : "");
+    var look = [key, o.shapes, o.palette, o.jar ? o.dof | 0 : 0].join("|") + (nTr ? "|" + o.tkinds + "|" + (o.jar_mine ? this.mineKinds().join() : "") : "");
     this.base = base;
     if (key !== this.key) {                  // (a shake in the middle carries on if the jar is just as big)
-      var keep = this.cur && this.items.length === nSeq + nGl && this.key.split("|").slice(0, 2).join() === key.split("|").slice(0, 2).join();
+      var keep = this.cur && this.items.length === nSeq + nGl + nTr && this.key.split("|").slice(0, 2).join() === key.split("|").slice(0, 2).join();
       this.key = key;
       this.look = "";
-      this.makeItems(nSeq, nGl);
+      this.makeItems(nSeq, nGl, nTr);
       if (!keep) this.replay();
     }
     if (look !== this.look) { this.look = look; this.paint(); }
@@ -259,7 +315,12 @@
     return s >= 0 ? s + 0.035 * h : 0.03 * h;
   };
 
-  J.makeItems = function (nSeq, nGl) {
+  J.mineKinds = function () {                // your own pictures (the Mine tab's) that can float in the jar
+    var ids = (this.D && this.D.mine) || [];
+    return ids.filter(function (id) { return C.IMAGES && C.IMAGES[id]; }).map(function (id) { return "mine:" + id; });
+  };
+
+  J.makeItems = function (nSeq, nGl, nTr) {
     var D = this.D, w = D.w, h = D.h, b = this.base, items = [], o = this.live.opts, float = o.settle === "float";
     var top = this.topLimit(), r = new C.PyRandom(D.seed * 7919 + 11);
     for (var i = 0; i < nSeq + nGl; i++) {
@@ -281,6 +342,29 @@
       it.hp = r.uniform(0, TAU);
       it.dim = it.behind ? 0.82 : 1;
       items.push(it);
+    }
+    // trinkets (sweets, plushies, keychains, game things, your pictures): bigger and heavier than sequins - they fall a
+    // little faster and flip less. Their own dice, after everything else, so the sequins and glitter move as before.
+    var rt = new C.PyRandom(D.seed * 4243 + 19);
+    for (i = 0; i < (nTr || 0); i++) {
+      var ts = rt.uniform(140, 200) * b;
+      var tr = { gl: false, tr: true, size: ts, behind: rt.random() < 0.25, x0: rt.uniform(0.05, 0.95) * w };
+      tr.y0 = h - ts * 0.42 - 0.03 * h * pow(rt.random(), 1.6);
+      tr.fy = rt.uniform(top + 0.03 * h, h - 0.05 * h);
+      tr.ax = rt.uniform(0.008, 0.025) * w; tr.ay = rt.uniform(0.006, 0.02) * h;
+      tr.m1 = rt.choice([1, 2]); tr.m2 = rt.choice([1, 2]); tr.p1 = rt.uniform(0, TAU); tr.p2 = rt.uniform(0, TAU);
+      tr.flip0 = rt.uniform(0, 0.45) * rt.choice([-1, 1]);       // resting mostly face up
+      tr.rot0 = rt.uniform(-0.45, 0.45);
+      tr.spinK = 0;                                              // (floating, they turn gently instead of spinning over)
+      tr.flash = tr.flip0 + rt.uniform(0.7, 1.1) * rt.choice([-1, 1]);
+      tr.fs = rt.uniform(0.4, 0.6);
+      tr.sway = rt.uniform(18, 36) * b; tr.om = TAU * rt.uniform(0.2, 0.38); tr.sp = rt.uniform(0, TAU);
+      tr.tilt = rt.uniform(0.2, 0.4);
+      tr.nflip = rt.choice([1, 1, 2]);
+      tr.gm = rt.choice([1, 2]); tr.gp = rt.random(); tr.gl8 = rt.random() < 0.3;
+      tr.hp = rt.uniform(0, TAU);
+      tr.dim = tr.behind ? 0.85 : 1;
+      items.push(tr);
     }
     if (float) items.forEach(function (it) { it.y0 = it.fy; });
     this.items = items;
@@ -307,7 +391,30 @@
       if (!sh.flash[k]) sh.flash[k] = lvl ? blurImage(flash(kind), SOFT[kind === "glitter" ? "glitter" : "sequin"][lvl]) : sequinImage(kind, WHITE, "flash");
       return sh.flash[k];
     }
+    var tk = String(o.tkinds || "").split(",").filter(function (k) { return (C.TRINKETS || []).some(function (q) { return q[0] === k; }); });
+    var mine = o.jar_mine ? this.mineKinds() : [], rt = new C.PyRandom(D.seed * 619 + 5);
+    if (!tk.length && !mine.length) tk = (C.TRINKETS || [["icecream"]]).map(function (q) { return q[0]; });
+    function timg(kind, ci, side, lvl) {
+      var own = kind.indexOf("mine:") === 0, k = "t" + kind + (own || side === "flash" || side === "holo" ? "" : ci) + side + (lvl || "");
+      if (!cache[k]) cache[k] = lvl ? blurImage(timg(kind, ci, side), SOFT.sequin[lvl] * TR) : trinketImage(kind, cols[ci], side);
+      return cache[k];
+    }
     this.items.forEach(function (it) {
+      it.iu = it.tr ? TUNIT : SP;
+      if (it.tr) {                           // a trinket: its own dice; always in focus at the front (no round light)
+        var tkind = mine.length && (!tk.length || rt.random() < 0.5) ? rt.choice(mine) : rt.choice(tk), tci = rt.randrange(0, cols.length);
+        var tl = dof > 0 && it.behind ? dof : 0;
+        it.near = false; it.na = 1;
+        it.zs = tl ? 1 - 0.08 * tl : 1;
+        it.dz = tl ? -0.5 * tl : 0;
+        it.kind = tkind;
+        it.front = timg(tkind, tci, "front", tl);
+        it.back = timg(tkind, tci, "back", tl);
+        it.fl = timg(tkind, tci, "flash", tl);
+        it.holo = !tl && C.TRINKET_HOLO && C.TRINKET_HOLO[tkind] ? timg(tkind, tci, "holo") : null;
+        it.bokeh = null;
+        return;
+      }
       var kind = it.gl ? "glitter" : kinds[rs.randrange(0, kinds.length)], ci = rs.randrange(0, cols.length);
       var z = rz.random(), z2 = rz.random();
       // depth of field: the stickers are in focus; pieces behind them are soft, a few right at the front glass are
@@ -588,7 +695,7 @@
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
       if (it.behind !== behind || it.near) continue;
-      var st = this.state(it, i, t), cf = cos(st.flip), sx = max(it.gl ? 0.3 : 0.22, abs(cf)), k = it.size * it.zs / SP;
+      var st = this.state(it, i, t), cf = cos(st.flip), sx = max(it.gl ? 0.3 : 0.22, abs(cf)), k = it.size * it.zs / (it.iu || SP);
       var img = cf >= 0 ? it.front : it.back, c = cos(st.rot), s = sin(st.rot);
       var X = ox + st.x * S, Y = oy + st.y * S;
       g.setTransform(c * sx * k * S, s * sx * k * S, -s * k * S, c * k * S, X, Y);

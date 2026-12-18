@@ -248,6 +248,7 @@
       { t: "slider", k: "grain", l: "Film grain", lo: 0, hi: 100, st: 5, u: "%" },
       { t: "slider", k: "vig", l: "Dark corners", lo: 0, hi: 100, st: 5, u: "%" },
       { t: "check", k: "horizon", l: "Synthwave sun with a glowing grid" },
+      { t: "select", k: "scene", l: "Big scene behind the stickers", o: C.SCENES },
       { t: "button", l: "Retro CRT look", set: { scan: 55, split: 45, glitch: 25, grain: 25, vig: 30 } }]],
     ["paper", "Paper", [
       { t: "note", l: "Straight lines like writing paper. They sit between the waves and the stickers." },
@@ -559,17 +560,21 @@
     own.addEventListener("input", function () { opt("water_col", own.value); syncUI(); });
     binders.push(function () { own.value = liveOpts.water_col; });
     swatches.appendChild(el("div", { class: "colour" }, [own, el("label", { for: ownId, text: "Own" })]));
-    var shapes = el("div", { class: "kinds" });
-    C.JAR_SHAPES.forEach(function (sh) {
-      var c = check({ l: sh[1] }, null, function (on) {
-        var list = String(liveOpts.shapes).split(",").filter(function (k) { return k && k !== sh[0]; });
-        if (on) list.push(sh[0]);
-        list.sort(function (a, b) { return C.JAR_SHAPES.findIndex(function (q) { return q[0] === a; }) - C.JAR_SHAPES.findIndex(function (q) { return q[0] === b; }); });
-        opt("shapes", list.join(","), true);
+    function picks(all, key) {                // a row of check boxes that keeps a list like "star,heart" in liveOpts[key]
+      var box = el("div", { class: "kinds" });
+      all.forEach(function (sh) {
+        var c = check({ l: sh[1] }, null, function (on) {
+          var list = String(liveOpts[key]).split(",").filter(function (k) { return k && k !== sh[0]; });
+          if (on) list.push(sh[0]);
+          list.sort(function (a, b) { return all.findIndex(function (q) { return q[0] === a; }) - all.findIndex(function (q) { return q[0] === b; }); });
+          opt(key, list.join(","), true);
+        });
+        binders.push(function () { c.querySelector("input").checked = String(liveOpts[key]).split(",").indexOf(sh[0]) >= 0; });
+        box.appendChild(c);
       });
-      binders.push(function () { c.querySelector("input").checked = String(liveOpts.shapes).split(",").indexOf(sh[0]) >= 0; });
-      shapes.appendChild(c);
-    });
+      return box;
+    }
+    var shapes = picks(C.JAR_SHAPES, "shapes"), trinkets = picks(C.TRINKETS, "tkinds");
     var shake = el("button", { type: "button", class: "btn primary", html: icon("jar") + "<span>Shake!</span>" });
     shake.addEventListener("click", function () { shakeNow(1.1); });
     var jarOn = lcheck("Glitter jar - water, glitter and cute sequins", "jar", true, function (on) { if (on && !liveOn) setLive(true); });
@@ -584,7 +589,10 @@
       choice("Glitter", "glitter", [[0, "Off"], [1, "A little"], [2, "Some"], [3, "Lots"]], true),
       choice("Cute sequins", "sequins", [[0, "Off"], [1, "A few"], [2, "Some"], [3, "Lots"]], true),
       el("h3", { text: "Sequin shapes" }), shapes,
-      choice("Glitter and sequin colours", "palette", C.JAR_PALETTES.map(function (n) { return [n, n]; }), true),
+      choice("Trinkets in the water", "trinkets", C.TRINKET_AMOUNTS, true),
+      el("h3", { text: "Trinkets" }), trinkets,
+      lcheck("My own pictures float in the jar too (from the Mine tab)", "jar_mine", true),
+      choice("Glitter, sequin and trinket colours", "palette", C.JAR_PALETTES.map(function (n) { return [n, n]; }), true),
       choice("Depth of field (like a camera)", "dof", [[0, "Off"], [1, "Soft"], [2, "Dreamy"]], true),
       choice("After a shake", "settle", [["sink", "It sinks slowly to the bottom"], ["float", "It keeps floating"]], true),
       lcheck("Shake by itself once a loop", "autoshake"),

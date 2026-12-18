@@ -48,7 +48,7 @@
     base: "pink", cols: null, seed: 1, res: "This screen", kinds: null, zones: [],
     smooth: 0, waves: 8, wave: 100, size: 100, big: 100, tiny: 100, huge: 0, faces: true,
     holo: 35, glass: 0, shine: 35, chrome: 0, glitter: 0,
-    scan: 0, split: 0, glitch: 0, grain: 0, vig: 0, horizon: false,
+    scan: 0, split: 0, glitch: 0, grain: 0, vig: 0, horizon: false, scene: "Off",
     tag: "", tag_pos: "Bottom right", tag_size: 100, tag_y: 0, logo: "None", logo_side: "Left", logo_file: "",
     paper: "Off", paper_col: "Auto", paper_gap: 56, paper_str: 45, paper_thick: 100,
     pattern: "Off", pattern_col: "Auto", pattern_size: 100, pattern_str: 55, frame: "Off", frame_col: "Auto", frame_w: 100,
@@ -1203,7 +1203,7 @@
       size: pc("size"), big: pc("big"), tiny: pc("tiny"), huge: pc("huge") || 0, faces: !!S.faces,
       glass: pc("glass"), holo: pc("holo"), shine: pc("shine"), chrome: pc("chrome"), glitter: pc("glitter"),
       scan: pc("scan"), split: pc("split"), glitch: pc("glitch"), grain: pc("grain"), vig: pc("vig"),
-      horizon: !!S.horizon, zones: (S.zones || []).slice(), tag: S.tag || "", tag_pos: S.tag_pos, tag_size: pc("tag_size"), tag_y: pc("tag_y") || 0,
+      horizon: !!S.horizon, scene: C.SCENES && C.SCENES.indexOf(S.scene) > 0 ? S.scene : "Off", zones: (S.zones || []).slice(), tag: S.tag || "", tag_pos: S.tag_pos, tag_size: pc("tag_size"), tag_y: pc("tag_y") || 0,
       logo: C.LOGOS.indexOf(S.logo) >= 0 ? S.logo : "None", logo_side: S.logo_side, logo_file: S.logo_file || "",
       paper: pick(S.paper, C.PAPER_STYLES, "Off"), paper_col: S.paper_col, paper_gap: parseFloat(S.paper_gap),
       paper_str: pc("paper_str"), paper_thick: pc("paper_thick"), foam: look.foam || null, rims: look.rims || null,
@@ -1227,6 +1227,7 @@
     background(pic, cfg, k);
     drawPattern(pic, cfg);
     drawPaper(pic, cfg);
+    if (cfg.scene !== "Off" && C.drawScene) C.drawScene(pic, cfg);
     if (cfg.horizon) horizon(pic);
     var glass = cfg.glass, shine = cfg.shine, chrome = cfg.chrome, rims = cfg.rims;
     pic.track = glass > 0 || chrome > 0;
@@ -1322,7 +1323,7 @@
     Stationery: [["heart", 0.5, "up"], ["sparkle", 0.5, "up"]]
   };
   C.buildLive = function (cfg, progress) {
-    var t0 = Date.now(), out = { w: cfg.w, h: cfg.h, seed: cfg.seed, world: cfg.world };
+    var t0 = Date.now(), out = { w: cfg.w, h: cfg.h, seed: cfg.seed, world: cfg.world, mine: cfg.mine.slice() };   // (mine: for the jar)
     C.LOGO_ERROR[0] = "";
     C.MINE_ERRORS.length = 0;
     var ws = waveSetup(cfg, cfg.h);
@@ -1334,6 +1335,7 @@
     var under = layer(cfg);                   // pattern, paper lines and the synthwave horizon (between the waves and the stickers)
     drawPattern(under, cfg);
     drawPaper(under, cfg);
+    if (cfg.scene !== "Off" && C.drawScene) C.drawScene(under, cfg);
     if (cfg.horizon) horizon(under);
     out.under = crop(under);
     if (progress) progress("stickers", 0);

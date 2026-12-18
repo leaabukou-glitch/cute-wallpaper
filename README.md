@@ -7,7 +7,11 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
 - 17 themes (pink, space, ocean, sakura, arcade, stationery ...) with their own stickers
 - Surprise me! in three styles: Calm, Balanced or Wild
 - holographic foil, glass, chrome, glitter, retro CRT looks, a synthwave sun
-- writing-paper lines, patterns and frames, a name tag with a logo, a desk card with encouragements, a mood row and reminders
+- big scenes behind the stickers: a red galaxy, a ringed planet, the moon over the sea, a rainbow in the clouds,
+  northern lights and a neon city (they mix with the synthwave sun too)
+- stickers up to 250%, and a few extra-big stickers if you like
+- writing-paper lines, patterns and frames, a name tag with a logo, a desk card with encouragements, a mood row and reminders;
+  on a phone picture the tag and the card keep clear of the clock and the app dock, and the card steps out of the tag's way
 - your own pictures as stickers (a PNG with a see-through background is cut out along its outline)
 - favourites, and links to a design
 - Live: stickers bob, float, swim, flap and blink, the waves sway, bubbles / snow / petals drift by and glints twinkle
@@ -17,7 +21,9 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   Layers in the water: seven rainbow layers (or shades of the water's colour) that lie level with the surface; a shake
   swirls them into marbled ribbons, then they float back into stripes.
   Depth of field (Soft / Dreamy) keeps the stickers sharp, softens the glitter behind them and turns a few pieces at the
-  front glass into big round lights, like a camera's bokeh
+  front glass into big round lights, like a camera's bokeh.
+  Trinkets in the water: ice cream, jelly, gummy bears, keychains, plush bears and bunnies, little game consoles,
+  cartridges and controllers (all our own designs) - and your own pictures (from the Mine tab) can float in it too
 
 Everything happens in your browser. Your pictures and favourites stay there; nothing is uploaded.
 
@@ -42,8 +48,10 @@ Plain HTML, CSS and JavaScript - no build step, no libraries. It also works offl
 | `js/pic.js` | the picture and the shapes the stickers are made of (signed distance shapes, soft edges) |
 | `js/stickers.js` | every sticker, the themes and their worlds |
 | `js/engine.js` | settings to picture: background, waves, paper, patterns, stickers, sheen, frames, tag, card, looks; Surprise me!; the live wallpaper's layers |
+| `js/scenes.js` | the big scenes behind the stickers (galaxy, planet, moon and sea, rainbow, northern lights, neon city) |
 | `js/live.js` | the live wallpaper player (movement, particles, twinkles, light sweep, video recording) |
-| `js/jar.js` | the glitter jar: water, glitter, sequins, bubbles and shaking (mouse, touch, phone motion, keys) |
+| `js/trinkets.js` | the trinkets that can float in the glitter jar (drawn on a canvas, in the jar's colours) |
+| `js/jar.js` | the glitter jar: water, glitter, sequins, trinkets, bubbles and shaking (mouse, touch, phone motion, keys) |
 | `js/android.js` | only used inside the Android app (it bundles this page): hands the live wallpaper to the phone as its real wallpaper, saves downloads |
 | `js/worker.js` | draws in the background so the page never freezes |
 | `js/app.js` | the page: controls, preview, favourites, own pictures, downloads, links |
@@ -51,6 +59,9 @@ Plain HTML, CSS and JavaScript - no build step, no libraries. It also works offl
 The engine is a port of the desktop app `cute_wallpaper_mega.py` (with `_ultra`, `_pro`, `_worlds`, `_stationery`, `cute_wallpaper.py`).
 The same settings and picture number give the **same picture, pixel for pixel** - checked by rendering test settings in Python
 and comparing every pixel in Chrome (14 of 14 test pictures identical, 120 of 120 surprise settings identical).
+Only in the web app (the desktop app does not have them): the scenes, the big stickers, the card's middle spots and the
+up / down sliders, and the phone placement of the tag and card. All but the last change nothing at their defaults; the
+phone placement is on by default, so the tests switch it off (`phone_safe: false`).
 The favourites file is the same format as the desktop app's `cute_wallpaper_favourites.json`.
 
 Every movement in the live wallpaper repeats a whole number of times per loop (24 seconds at normal speed), so a recorded

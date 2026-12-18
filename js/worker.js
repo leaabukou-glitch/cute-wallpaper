@@ -3,7 +3,7 @@
      {type: "render", id, S, size, k}                     a still picture -> {type: "done", id, w, h, rgba}
      {type: "live", id, S, size}                          the live wallpaper's layers -> {type: "live", id, data} */
 "use strict";
-importScripts("py.js", "pic.js", "stickers.js", "engine.js");
+importScripts("py.js", "pic.js", "stickers.js", "engine.js", "scenes.js");
 var CW = self.CW;
 
 function rgba(pic) {                          // RGB pixels -> RGBA for a canvas
