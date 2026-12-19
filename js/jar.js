@@ -37,7 +37,9 @@
                      glitter: 2, sequins: 2, shapes: "star,heart,moon,flower,dot,fish,butterfly,shell", palette: "Rainbow",
                      settle: "sink", autoshake: true, dof: 0, layers: 0,
                      trinkets: 0, tkinds: (C.TRINKETS || []).map(function (q) { return q[0]; }).join(","), jar_mine: false,
-                     tfinish: "normal,clear,shiny,holo,glitter,pearl", mine_style: "charm", bubble_col: "clear" };
+                     tfinish: "normal,clear,shiny,holo,glitter,pearl", mine_style: "charm", bubble_col: "clear",
+                     bubble_shape: "round", water_holo: false, water_shift: false, water_sparkle: false };
+  C.BUBBLE_SHAPES = [["round", "Round"], ["heart", "Hearts"], ["star", "Stars"], ["balloon", "Little balloons"], ["mixed", "A mix of all"]];
   C.BUBBLE_COLOURS = [["clear", "Clear"], ["rainbow", "Pastel rainbow"], ["palette", "Like the glitter"]];
   var BUBBLE_RAINBOW = [[255, 110, 185], [255, 160, 90], [255, 215, 70], [90, 220, 150], [90, 175, 255], [165, 120, 255]];
   C.TRINKET_AMOUNTS = [[0, "Off"], [1, "A few"], [2, "Some"], [3, "Lots"]];
@@ -277,14 +279,35 @@
     return o;
   }
 
-  function bubbleImage(col) {                // clear (white), or tinted in a colour
+  function bubbleStops(rg, col) {
+    if (col) { rg.addColorStop(0, css(col, 0.22)); rg.addColorStop(0.75, css(col, 0.5)); rg.addColorStop(1, css(mixc(col, WHITE, 0.15), 1)); }
+    else { rg.addColorStop(0, "rgba(255,255,255,0.04)"); rg.addColorStop(0.8, "rgba(255,255,255,0.22)"); rg.addColorStop(1, "rgba(255,255,255,0.75)"); }
+  }
+  function balloonImage(col) {               // a little balloon on a string (square, like the bubbles)
+    var n = 48, c = canvas(n), g = c.getContext("2d");
+    var lg = g.createRadialGradient(19, 12, 2, 24, 18, 17);
+    lg.addColorStop(0, css(mixc(col, WHITE, 0.6))); lg.addColorStop(0.5, css(col)); lg.addColorStop(1, css(mixc(col, INK, 0.2)));
+    g.fillStyle = lg; g.beginPath(); g.ellipse(24, 18, 12.5, 15, 0, 0, TAU); g.fill();
+    g.fillStyle = css(mixc(col, INK, 0.2)); g.beginPath(); g.moveTo(21, 34.5); g.lineTo(27, 34.5); g.lineTo(24, 31); g.closePath(); g.fill();
+    g.strokeStyle = "rgba(255,255,255,0.85)"; g.lineWidth = 1.3; g.lineCap = "round";
+    g.beginPath(); g.moveTo(24, 35); g.quadraticCurveTo(19.5, 40, 25, 46); g.stroke();
+    g.fillStyle = "rgba(255,255,255,0.75)"; g.beginPath(); g.ellipse(19, 11, 3, 5.5, -0.5, 0, TAU); g.fill();
+    return c;
+  }
+  function bubbleImage(col, shape) {         // clear (white), or tinted in a colour; round, a heart, a star or a balloon
+    if (shape === "balloon") return balloonImage(col || [255, 150, 200]);
     var n = 48, c = canvas(n), g = c.getContext("2d"), r = n / 2 - 2;
-    var rg = g.createRadialGradient(n / 2, n / 2, r * 0.55, n / 2, n / 2, r);
-    if (col) {
-      rg.addColorStop(0, css(col, 0.22)); rg.addColorStop(0.75, css(col, 0.5)); rg.addColorStop(1, css(mixc(col, WHITE, 0.15), 1));
-    } else {
-      rg.addColorStop(0, "rgba(255,255,255,0.04)"); rg.addColorStop(0.8, "rgba(255,255,255,0.22)"); rg.addColorStop(1, "rgba(255,255,255,0.75)");
+    if (shape === "heart" || shape === "star") {   // a bubble in a shape: soft inside, a bright rim and a shine
+      var sp = shapePath(shape), rg2 = g.createRadialGradient(0, 0, 0.35, 0, 0, 1.05);
+      g.translate(n / 2, n / 2); g.scale(r, r);
+      bubbleStops(rg2, col);
+      g.fillStyle = rg2; g.fill(sp);
+      g.lineJoin = "round"; g.lineWidth = 0.1; g.strokeStyle = col ? css(mixc(col, WHITE, 0.15), 0.95) : "rgba(255,255,255,0.85)"; g.stroke(sp);
+      g.fillStyle = "rgba(255,255,255,0.85)"; g.beginPath(); g.ellipse(-0.32, -0.3, 0.16, 0.09, -0.6, 0, TAU); g.fill();
+      return c;
     }
+    var rg = g.createRadialGradient(n / 2, n / 2, r * 0.55, n / 2, n / 2, r);
+    bubbleStops(rg, col);
     g.fillStyle = rg;
     g.beginPath(); g.arc(n / 2, n / 2, r, 0, TAU); g.fill();
     g.strokeStyle = "rgba(255,255,255,0.85)"; g.lineWidth = 2.2; g.lineCap = "round";
@@ -293,6 +316,16 @@
     g.beginPath(); g.arc(n / 2 + r * 0.38, n / 2 + r * 0.42, r * 0.08, 0, TAU); g.fill();
     return c;
   }
+  function holoTile() {                      // pastel rainbow stripes on the slant, a tile that repeats seamlessly
+    var n = 128, c = canvas(n), g = c.getContext("2d"), d = g.createImageData(n, n), px = d.data;
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+      var q = hsvRgb(frac((x + y) / n), 0.5, 1), o = 4 * (y * n + x);
+      px[o] = q[0]; px[o + 1] = q[1]; px[o + 2] = q[2]; px[o + 3] = 255;
+    }
+    g.putImageData(d, 0, 0);
+    return c;
+  }
+  function hueShift(c, u) { var hsv = rgbToHsv(c); return hsvRgb(frac(hsv[0] + u), hsv[1], hsv[2]); }   // (colour-changing water)
   function causticImage() {                  // a tile of rippling light that repeats seamlessly
     var n = 192, c = canvas(n), g = c.getContext("2d"), d = g.createImageData(n, n), px = d.data;
     for (var y = 0; y < n; y++) {
@@ -345,7 +378,7 @@
     var nSeq = o.jar ? Math.round([0, 18, 36, 64][o.sequins | 0] * area) : 0, nGl = o.jar ? Math.round([0, 120, 260, 460][o.glitter | 0] * area) : 0;
     var nTr = o.jar ? Math.round([0, 2.5, 5, 8][o.trinkets | 0] * area) : 0;
     var key = [w, h, D.seed, nSeq, nGl, o.settle, o.water, o.water_lvl].join("|") + (nTr ? "|" + nTr : "");
-    var look = [key, o.shapes, o.palette, o.jar ? o.dof | 0 : 0, o.bubble_col].join("|") + (nTr ? "|" + o.tkinds + "|" + o.tfinish + "|" + (o.jar_mine ? this.mineKinds().join() + o.mine_style : "") : "");
+    var look = [key, o.shapes, o.palette, o.jar ? o.dof | 0 : 0, o.bubble_col, o.bubble_shape, o.water_sparkle, o.water_holo].join("|") + (nTr ? "|" + o.tkinds + "|" + o.tfinish + "|" + (o.jar_mine ? this.mineKinds().join() + o.mine_style : "") : "");
     this.base = base;
     if (key !== this.key) {                  // (a shake in the middle carries on if the jar is just as big)
       var keep = this.cur && this.items.length === nSeq + nGl + nTr && this.key.split("|").slice(0, 2).join() === key.split("|").slice(0, 2).join();
@@ -432,7 +465,27 @@
     var o = this.live.opts, D = this.D, sh = sharedImages();
     var bcols = o.bubble_col === "rainbow" ? BUBBLE_RAINBOW : o.bubble_col === "palette" ? this.palette(o.palette) : [];
     sh.tinted = sh.tinted || {};
-    this.bubbleImgs = bcols.map(function (c) { var k = c.map(Math.round).join(); return sh.tinted[k] || (sh.tinted[k] = bubbleImage(c)); });
+    var bshape = o.bubble_shape || "round", shapes = bshape === "mixed" ? ["round", "heart", "star", "balloon"] : [bshape], lists = [], most = 1;
+    shapes.forEach(function (sp) {           // every shape in every colour (each shape as often as the others)
+      var cl = bcols.length ? bcols : sp === "balloon" ? BUBBLE_RAINBOW : [null];
+      lists.push(cl.map(function (c) {
+        if (sp === "round" && !c) return sh.bubble;
+        var k = sp + (c ? c.map(Math.round).join() : "");
+        return sh.tinted[k] || (sh.tinted[k] = bubbleImage(c, sp));
+      }));
+      most = max(most, cl.length);
+    });
+    var imgs = [];
+    lists.forEach(function (L) { for (var i = 0; i < most; i++) imgs.push(L[i % L.length]); });
+    this.bubbleImgs = imgs.length === 1 && imgs[0] === sh.bubble ? [] : imgs;
+    this.bubbleScale = bshape === "round" ? 1 : 1.8;   // (hearts, stars and balloons a little bigger, so they show)
+    if (o.water_holo && !sh.holoTile) sh.holoTile = holoTile();
+    this.sparks = [];                         // sparkles in the water: where they twinkle (their own dice)
+    if (o.jar && o.water && o.water_sparkle) {
+      var rk = new C.PyRandom(D.seed * 1291 + 9), top0 = this.topLimit(), nk = Math.round(30 * area(D.w, D.h, this.base));
+      for (var q = 0; q < nk; q++) this.sparks.push({ x: rk.uniform(0.03, 0.97) * D.w, y: rk.uniform(top0 + 0.01 * D.h, D.h * 0.98), s: rk.uniform(11, 24) * this.base,
+                                                     m: rk.choice([1, 2, 3]), ph: rk.uniform(0, TAU) });
+    }
     var kinds = String(o.shapes || "").split(",").filter(function (k) { return C.JAR_SHAPES.some(function (s) { return s[0] === k; }); });
     if (!kinds.length) kinds = ["dot"];
     var cols = this.palette(o.palette), rs = new C.PyRandom(D.seed * 271 + 3), cache = {};
@@ -709,6 +762,7 @@
       }
     }
     var cols = layerColours(o.layers | 0, rgb(o.water_col || "#8ccbff")), px = R.d.data, sy = R.sy, wv = R.wv, col = R.col, row = R.row;
+    if (o.water_shift && o.lively > 0) cols = cols.map(function (c) { return hueShift(c, u); });   // (colour-changing water)
     var thick = (h - max(0, L)) / 7, M = 0, Lv = o.lively / 50.0, ph0 = Lv > 0 ? TAU * 2 * u : 0;
     row.fill(0);
     for (k = 0; k < this.shakes.length; k++) {               // how stirred up it is: each recent shake swirls it
@@ -807,7 +861,8 @@
   J.drawWater = function (g, t, S, ox, oy) {
     var o = this.live.opts, D = this.D, w = D.w, h = D.h, b = this.base, T = this.live.loopSeconds(), u = frac(t / T);
     if (!o.water) return;
-    var sh = sharedImages(), sl = this.slosh(t), path = this.waterPath(t, u, sl), col = rgb(o.water_col || "#8ccbff");
+    var sh = sharedImages(), sl = this.slosh(t), path = this.waterPath(t, u, sl), col = rgb(o.water_col || "#8ccbff"), self = this;
+    if (o.water_shift && o.lively > 0) col = hueShift(col, u);   // colour-changing water: once round the rainbow a loop
     var a = clamp((+o.water_str || 0) / 100, 0, 1), L = this.surfaceLevel(), top = L < 0 ? 0 : L;
     g.setTransform(S, 0, 0, S, ox, oy);
     g.save();
@@ -835,6 +890,16 @@
       g.fillStyle = css(col);
       g.fillRect(-2, top - 30 * b, w + 4, h - top + 32 * b);
     }
+    if (o.water_holo && sh.holoTile) {        // holographic shimmer: pastel rainbow foil drifting through the water
+      var ht = sh.holoTile, per = w / 2.2, ks = per / ht.width, dx2 = o.lively > 0 ? frac(2 * u) * per : 0, hp = g.createPattern(ht, "repeat");
+      g.setTransform(S * ks, 0, 0, S * ks, ox + dx2 * S, oy);
+      g.fillStyle = hp;
+      g.globalCompositeOperation = "soft-light"; g.globalAlpha = 0.75;
+      g.fillRect((-dx2 - 2) / ks, (top - 30 * b) / ks, (w + 4) / ks, (h - top + 32 * b) / ks);
+      g.globalCompositeOperation = "screen"; g.globalAlpha = 0.16;
+      g.fillRect((-dx2 - 2) / ks, (top - 30 * b) / ks, (w + 4) / ks, (h - top + 32 * b) / ks);
+      g.setTransform(S, 0, 0, S, ox, oy);
+    }
     if (o.shimmer) {                          // rippling light, two layers drifting past each other
       var Lv = min(1.5, o.lively / 50.0), tile = sh.caustic, sc = w / 4.2 / tile.width;
       var pat = g.createPattern(tile, "repeat");
@@ -857,6 +922,17 @@
       g.globalAlpha = 1; g.fillStyle = lg; g.fillRect(x0 - 0.02 * w, 0, 0.04 * w, h);
     });
     this.drawBubbles(g, t, u, sl, S, ox, oy);
+    var spk = this.live.spark;
+    if (this.sparks && this.sparks.length && spk) {   // sparkles in the water: each twinkles now and then (under the surface)
+      this.sparks.forEach(function (q) {
+        var tw = o.lively > 0 ? pow(max(0, sin(TAU * q.m * u + q.ph)), 6) : 0.35;
+        if (tw < 0.02 || (L >= 0 && q.y < self.surfaceY(q.x, t, u, sl) + 6 * b)) return;
+        var k = q.s / 24 * S;
+        g.globalAlpha = tw; g.setTransform(k, 0, 0, k, ox + q.x * S, oy + q.y * S);
+        g.drawImage(spk, -spk.width / 2, -spk.height / 2);
+      });
+      g.globalAlpha = 1;
+    }
     if (L >= 0) {                              // the surface: a bright line and a soft glow under it
       g.setTransform(S, 0, 0, S, ox, oy);
       var step = max(6, w / 120), line = new Path2D();
@@ -879,7 +955,7 @@
       var near = L < 0 ? 1 : clamp((y - self.surfaceY(x, t, u, sl)) / (18 * self.base), 0, 1);
       if (near <= 0) return;
       g.globalAlpha = a * near;
-      var k = s / img.width * 2 * S;
+      var k = s * (self.bubbleScale || 1) / img.width * 2 * S;
       g.setTransform(k, 0, 0, k, ox + x * S, oy + y * S);
       g.drawImage(img, -half, -half);
     }

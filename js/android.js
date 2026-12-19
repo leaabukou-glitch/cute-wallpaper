@@ -119,7 +119,8 @@
             o.bokeh = small(it.bokeh, 2);       // (depth of field: a round light, drawn big)
             return o;
           }),
-          bubbles: J.bubbles, bubble: small(sh.bubble), bubbleImgs: (J.bubbleImgs || []).map(function (c) { return small(c); }), caustic: file(sh.caustic), bokehUnit: C.BOKEH_UNIT
+          bubbles: J.bubbles, bubble: small(sh.bubble), bubbleImgs: (J.bubbleImgs || []).map(function (c) { return small(c); }),
+          sparks: J.sparks || [], bubbleScale: J.bubbleScale || 1, holoTile: opts.water_holo && sh.holoTile ? file(sh.holoTile) : null, caustic: file(sh.caustic), bokehUnit: C.BOKEH_UNIT
         } : null
       };
       var made = S.make();
