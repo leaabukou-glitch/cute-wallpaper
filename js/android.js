@@ -91,6 +91,13 @@
           return o;
         }),
         shoot: L.shoot,
+        sheenUnder: true,                     // (the stickers carry their own sheen: it is drawn under them)
+        split: D.split || 0,
+        glitches: L.glitches.map(function (e) {
+          return { at: e.at, len: e.len, strips: e.strips.map(function (q) {
+            return { y: q.y, hh: q.hh, dx: q.dx, tint: q.tint ? q.tint.match(/[\d.]+/g).map(Number) : null };
+          }) };
+        }),
         scene: L.scenePlan ? {                // a big scene: still layers, moving pictures, stars and the rolling grid
           back: L.scenePlan.back ? { x: L.scenePlan.back.x, y: L.scenePlan.back.y, img: file(L.scenePlan.back.c) } : null,
           front: L.scenePlan.front ? { x: L.scenePlan.front.x, y: L.scenePlan.front.y, img: file(L.scenePlan.front.c) } : null,
@@ -112,7 +119,7 @@
             o.bokeh = small(it.bokeh, 2);       // (depth of field: a round light, drawn big)
             return o;
           }),
-          bubbles: J.bubbles, bubble: small(sh.bubble), caustic: file(sh.caustic), bokehUnit: C.BOKEH_UNIT
+          bubbles: J.bubbles, bubble: small(sh.bubble), bubbleImgs: (J.bubbleImgs || []).map(function (c) { return small(c); }), caustic: file(sh.caustic), bokehUnit: C.BOKEH_UNIT
         } : null
       };
       var made = S.make();

@@ -37,7 +37,8 @@
     return c;
   }
 
-  C.LIVE_DEFAULTS = { lively: 50, speed: 1, particles: 2, blink: true, sweep: true, fps: 30 };
+  C.LIVE_DEFAULTS = { lively: 50, speed: 1, particles: 2, blink: true, sweep: true, fps: 30, wave_move: "roll" };
+  C.WAVE_MOVES = [["roll", "Roll like the sea"], ["sway", "Sway gently"]];
 
   function Live(canvas) {
     this.canvas = canvas;
@@ -80,6 +81,15 @@
     this.sprites = D.sprites.map(function (sp) {
       return { x: sp.x, y: sp.y, cx: sp.cx, cy: sp.cy, s: sp.s, big: sp.big, kind: sp.kind,
                img: canvasFor(sp), blinkImg: sp.blink ? canvasFor({ w: sp.w, h: sp.h, data: sp.blink }) : null };
+    });
+    if (this.sheen) this.sprites.forEach(function (sp) {
+      [sp.img, sp.blinkImg].forEach(function (c) {
+        if (!c) return;
+        var g2 = c.getContext("2d");
+        g2.globalCompositeOperation = "source-atop";
+        g2.drawImage(self.sheen.c, self.sheen.x - sp.x, self.sheen.y - sp.y);
+        g2.globalCompositeOperation = "source-over";
+      });
     });
     this.twinkles = D.twinkles.map(function (t) { return { cx: t.cx, cy: t.cy, w: t.w, img: canvasFor(t) }; });
     this.spark = canvasFor(D.spark);
@@ -136,13 +146,13 @@
     this.parts = parts;
     var rg = new C.PyRandom(seed * 61 + 5), glitches = [];   // glitch flickers at fixed moments of the loop
     if (D.glitch > 0) {
-      for (i = 0; i < 2 + floor(4 * D.glitch); i++) {
+      for (i = 0; i < 3 + floor(8 * D.glitch); i++) {
         var strips = [];
         for (j = 0; j < 2 + rg.randrange(0, 3); j++) {
           strips.push({ y: rg.uniform(0.04, 0.95) * h, hh: max(2, rg.uniform(0.004, 0.03) * h), dx: rg.uniform(-0.06, 0.06) * w * (0.4 + D.glitch),
                         tint: rg.choice(["rgba(255,0,140,0.28)", "rgba(0,255,255,0.28)", null]) });
         }
-        glitches.push({ at: rg.random(), len: rg.uniform(0.004, 0.009), strips: strips });
+        glitches.push({ at: rg.random(), len: rg.uniform(0.006, 0.016), strips: strips });
       }
     }
     this.glitches = glitches;
@@ -202,11 +212,11 @@
     this.drawWaves(g, u, Lv, w, h);
     if (this.under) g.drawImage(this.under.c, this.under.x, this.under.y);
     if (this.scenePlan) { this.drawScene(g, still ? 0 : u, w); g.setTransform(S, 0, 0, S, ox, oy); }
+    if (this.sheen) g.drawImage(this.sheen.c, this.sheen.x, this.sheen.y);   // (the stickers carry their own: see load)
     if (jar) { jar.drawBehind(g, t, S, ox, oy); g.setTransform(S, 0, 0, S, ox, oy); }
     this.drawParticles(g, u, Lv, w, h, S, ox, oy);
     this.drawSprites(g, u, t, Lv, S, ox, oy);
     g.setTransform(S, 0, 0, S, ox, oy);
-    if (this.sheen) g.drawImage(this.sheen.c, this.sheen.x, this.sheen.y);
     this.drawTwinkles(g, u, Lv, S, ox, oy);
     if (jar && o.jar) { jar.drawWater(g, t, S, ox, oy); jar.drawFront(g, t, S, ox, oy); }
     g.setTransform(S, 0, 0, S, ox, oy);
@@ -270,17 +280,25 @@
   };
 
   L.drawWaves = function (g, u, Lv, w, h) {
-    var waves = this.waves, n = waves.length, step = max(4, w / 160);
+    var waves = this.waves, n = waves.length, step = max(4, w / 160), roll = this.opts.wave_move !== "sway" && Lv > 0;
     for (var i = 0; i < n; i++) {
-      var wv = waves[i], sway = 0.45 * Lv * sin(TAU * u * (1 + (i % 3)) + wv.phs * 3.1);
-      var phase = wv.phs + sway, bob = 0.18 * wv.amp * Lv * sin(TAU * u * 2 + wv.phs * 1.7);
+      var wv = waves[i], phase, phase2, swell = 1, bob;
+      if (roll) {
+        var dir = i % 2 ? -1 : 1, k = 1 + (i % 3), k2 = [2, 5, 7][i % 3];
+        phase = wv.phs + dir * TAU * k * u; phase2 = wv.phs * 1.7 + dir * TAU * k2 * u;
+        swell = 1 + 0.06 * min(2, Lv) * sin(TAU * u * 2 + wv.phs * 2.3);
+        bob = 0.12 * wv.amp * Lv * sin(TAU * u * 2 + wv.phs * 1.7);
+      } else {
+        phase = wv.phs + 0.45 * Lv * sin(TAU * u * (1 + (i % 3)) + wv.phs * 3.1); phase2 = phase * 1.7;
+        bob = 0.18 * wv.amp * Lv * sin(TAU * u * 2 + wv.phs * 1.7);
+      }
       var next = waves[i + 1], bottom = next ? min(h, next.y0 + 1.25 * next.amp * (1 + 0.2 * Lv) + 4) : h;
       for (var pass = 0; pass < 2; pass++) {
-        var y0 = wv.y0 + bob + (pass ? wv.drop : 0), amp = wv.amp, wl = wv.wl;
+        var y0 = wv.y0 + bob + (pass ? wv.drop : 0), amp = wv.amp * swell, wl = wv.wl;
         g.beginPath();
         g.moveTo(-2, bottom + 2);
         for (var x = -2; x <= w + step; x += step) {
-          g.lineTo(x, y0 + amp * sin(TAU * x / wl + phase) + 0.22 * amp * sin(TAU * x / (wl * 0.43) + phase * 1.7));
+          g.lineTo(x, y0 + amp * sin(TAU * x / wl + phase) + 0.22 * amp * sin(TAU * x / (wl * 0.43) + phase2));
         }
         g.lineTo(w + step, bottom + 2);
         g.closePath();

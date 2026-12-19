@@ -37,7 +37,9 @@
                      glitter: 2, sequins: 2, shapes: "star,heart,moon,flower,dot,fish,butterfly,shell", palette: "Rainbow",
                      settle: "sink", autoshake: true, dof: 0, layers: 0,
                      trinkets: 0, tkinds: (C.TRINKETS || []).map(function (q) { return q[0]; }).join(","), jar_mine: false,
-                     tfinish: "normal,clear,shiny,holo,glitter,pearl", mine_style: "charm" };
+                     tfinish: "normal,clear,shiny,holo,glitter,pearl", mine_style: "charm", bubble_col: "clear" };
+  C.BUBBLE_COLOURS = [["clear", "Clear"], ["rainbow", "Pastel rainbow"], ["palette", "Like the glitter"]];
+  var BUBBLE_RAINBOW = [[255, 110, 185], [255, 160, 90], [255, 215, 70], [90, 220, 150], [90, 175, 255], [165, 120, 255]];
   C.TRINKET_AMOUNTS = [[0, "Off"], [1, "A few"], [2, "Some"], [3, "Lots"]];
   C.WATER_LAYERS = [[0, "Plain"], [1, "Rainbow layers"], [2, "Layers in shades of the colour"]];
 
@@ -275,10 +277,14 @@
     return o;
   }
 
-  function bubbleImage() {
+  function bubbleImage(col) {                // clear (white), or tinted in a colour
     var n = 48, c = canvas(n), g = c.getContext("2d"), r = n / 2 - 2;
     var rg = g.createRadialGradient(n / 2, n / 2, r * 0.55, n / 2, n / 2, r);
-    rg.addColorStop(0, "rgba(255,255,255,0.04)"); rg.addColorStop(0.8, "rgba(255,255,255,0.22)"); rg.addColorStop(1, "rgba(255,255,255,0.75)");
+    if (col) {
+      rg.addColorStop(0, css(col, 0.22)); rg.addColorStop(0.75, css(col, 0.5)); rg.addColorStop(1, css(mixc(col, WHITE, 0.15), 1));
+    } else {
+      rg.addColorStop(0, "rgba(255,255,255,0.04)"); rg.addColorStop(0.8, "rgba(255,255,255,0.22)"); rg.addColorStop(1, "rgba(255,255,255,0.75)");
+    }
     g.fillStyle = rg;
     g.beginPath(); g.arc(n / 2, n / 2, r, 0, TAU); g.fill();
     g.strokeStyle = "rgba(255,255,255,0.85)"; g.lineWidth = 2.2; g.lineCap = "round";
@@ -339,7 +345,7 @@
     var nSeq = o.jar ? Math.round([0, 18, 36, 64][o.sequins | 0] * area) : 0, nGl = o.jar ? Math.round([0, 120, 260, 460][o.glitter | 0] * area) : 0;
     var nTr = o.jar ? Math.round([0, 2.5, 5, 8][o.trinkets | 0] * area) : 0;
     var key = [w, h, D.seed, nSeq, nGl, o.settle, o.water, o.water_lvl].join("|") + (nTr ? "|" + nTr : "");
-    var look = [key, o.shapes, o.palette, o.jar ? o.dof | 0 : 0].join("|") + (nTr ? "|" + o.tkinds + "|" + o.tfinish + "|" + (o.jar_mine ? this.mineKinds().join() + o.mine_style : "") : "");
+    var look = [key, o.shapes, o.palette, o.jar ? o.dof | 0 : 0, o.bubble_col].join("|") + (nTr ? "|" + o.tkinds + "|" + o.tfinish + "|" + (o.jar_mine ? this.mineKinds().join() + o.mine_style : "") : "");
     this.base = base;
     if (key !== this.key) {                  // (a shake in the middle carries on if the jar is just as big)
       var keep = this.cur && this.items.length === nSeq + nGl + nTr && this.key.split("|").slice(0, 2).join() === key.split("|").slice(0, 2).join();
@@ -417,11 +423,16 @@
     var rb = new C.PyRandom(D.seed * 503 + 7), nb = o.jar && o.water ? Math.round(7 * area(w, h, b)) : 0;
     this.bubbles = [];
     for (i = 0; i < nb; i++) this.bubbles.push({ x: rb.uniform(0.04, 0.96) * w, s: rb.uniform(7, 17) * b, n: rb.choice([1, 2]), p: rb.random(), m: rb.choice([2, 3, 4]), ph: rb.uniform(0, TAU) });
+    var rc = new C.PyRandom(D.seed * 977 + 3);   // (their colours: a dice of their own)
+    this.bubbles.forEach(function (bb) { bb.f = rc.random(); });
   };
   function area(w, h, b) { return w * h / (1920.0 * 1080.0) / (b * b); }
 
   J.paint = function () {                    // shapes and colours (a separate dice, so they never move anything)
     var o = this.live.opts, D = this.D, sh = sharedImages();
+    var bcols = o.bubble_col === "rainbow" ? BUBBLE_RAINBOW : o.bubble_col === "palette" ? this.palette(o.palette) : [];
+    sh.tinted = sh.tinted || {};
+    this.bubbleImgs = bcols.map(function (c) { var k = c.map(Math.round).join(); return sh.tinted[k] || (sh.tinted[k] = bubbleImage(c)); });
     var kinds = String(o.shapes || "").split(",").filter(function (k) { return C.JAR_SHAPES.some(function (s) { return s[0] === k; }); });
     if (!kinds.length) kinds = ["dot"];
     var cols = this.palette(o.palette), rs = new C.PyRandom(D.seed * 271 + 3), cache = {};
@@ -510,8 +521,8 @@
   function layerColours(mode, col) {
     if (mode !== 2) return RAINBOW;
     var hsv = rgbToHsv(col), out = [], dark = hsv[2] < 0.6;
-    var sLo = 0.08 + 0.2 * hsv[1], sHi = clamp(0.5 + 0.6 * max(hsv[1], 0.2), 0, 1);
-    var vTop = dark ? 0.9 : 1, vBot = dark ? max(0.2, hsv[2] * 0.5) : 0.56;
+    var sLo = 0.08 + 0.2 * hsv[1], sHi = clamp(0.42 + 0.5 * max(hsv[1], 0.2), 0, 1);
+    var vTop = dark ? 0.92 : 1, vBot = dark ? max(0.3, hsv[2] * 0.75) : 0.8;
     for (var i = 0; i < 7; i++) {
       var k = i / 6, zz = i % 2 ? 1 : -1;      // (every other layer a touch warmer and paler, so the stripes show)
       out.push(hsvRgb(frac(hsv[0] + (k - 0.5) * 0.06 + zz * 0.025), clamp(sLo + (sHi - sLo) * pow(k, 0.8) - zz * 0.07, 0, 1),
@@ -531,7 +542,7 @@
     this.cur = this.flight(t, s, dir, r);
     var nb = o.jar && o.water ? Math.round((byHand ? 16 : 9) * s * area(w, h, this.base)) : 0, bubbles = [];
     for (var i = 0; i < nb; i++) bubbles.push({ x: r.uniform(0.04, 0.96) * w, y: h - r.uniform(0.02, 0.6) * h, d: r.uniform(0, 0.5), s: r.uniform(5, 14) * this.base,
-                                                v: r.uniform(0.1, 0.22) * h, ph: r.uniform(0, TAU) });
+                                                v: r.uniform(0.1, 0.22) * h, ph: r.uniform(0, TAU), f: frac((i + 1) * 0.6180339887 + (seed % 997) * 0.0137) });
     this.shakes.push({ t: t, s: s, dir: dir || r.choice([-1, 1]) * 0.3, dir0: dir, seed: seed, byHand: byHand, bubbles: bubbles, ph: r.uniform(0, TAU) });
     if (this.shakes.length > 12) this.shakes.shift();
   };
@@ -861,8 +872,9 @@
 
   J.drawBubbles = function (g, t, u, sl, S, ox, oy) {
     var img = sharedImages().bubble, D = this.D, w = D.w, h = D.h, L = this.surfaceLevel(), top = L < 0 ? -40 * this.base : L, self = this;
-    var Lv = this.live.opts.lively / 50.0, half = img.width / 2;
-    function one(x, y, s, a) {
+    var Lv = this.live.opts.lively / 50.0, half = img.width / 2, imgs = this.bubbleImgs || [], clear = img;
+    function one(x, y, s, a, f) {
+      img = imgs.length ? imgs[min(imgs.length - 1, floor((f || 0) * imgs.length))] : clear;
       if (y < top - s) return;
       var near = L < 0 ? 1 : clamp((y - self.surfaceY(x, t, u, sl)) / (18 * self.base), 0, 1);
       if (near <= 0) return;
@@ -873,7 +885,7 @@
     }
     if (Lv > 0) this.bubbles.forEach(function (bb) {
       var span = h - top + 2 * bb.s, y = h + bb.s - span * frac(bb.n * u + bb.p);
-      one(bb.x + 6 * self.base * sin(TAU * bb.m * u + bb.ph), y, bb.s, 0.75);
+      one(bb.x + 6 * self.base * sin(TAU * bb.m * u + bb.ph), y, bb.s, 0.75, bb.f);
     });
     this.shakes.forEach(function (sk) {
       var tau = t - sk.t;
@@ -882,7 +894,7 @@
         if (q <= 0) return;
         var y = bb.y - bb.v * q;
         if (y < top - 2 * bb.s) return;
-        one(bb.x + 7 * self.base * sin(TAU * 1.1 * q + bb.ph), y, bb.s * min(1, q / 0.25), 0.8);
+        one(bb.x + 7 * self.base * sin(TAU * 1.1 * q + bb.ph), y, bb.s * min(1, q / 0.25), 0.8, bb.f);
       });
     });
     g.globalAlpha = 1;

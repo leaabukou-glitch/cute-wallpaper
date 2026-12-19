@@ -19,10 +19,12 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   on a phone picture the tag and the card keep clear of the clock and the app dock, and the card steps out of the tag's way
 - your own pictures as stickers (a PNG with a see-through background is cut out along its outline)
 - favourites, and links to a design
-- Live: stickers bob, float, swim, flap and blink, the waves sway, bubbles / snow / petals drift by and glints twinkle
+- Live: stickers bob, float, swim, flap and blink, the waves roll like the sea (or sway gently), bubbles / snow / petals
+  drift by and glints twinkle; every sticker carries its own foil and shine as it moves
 - Glitter jar (in Live): coloured water with shimmering light, glitter and cute holo sequins (stars, hearts, moons, flowers,
   dots, fish, butterflies, shells) that flutter down and settle on the bottom - and you can **shake it**: wiggle the mouse
   fast or click the picture, tap it, shake your phone, press the space bar, or let it shake itself once a loop.
+  Bubbles: clear, pastel rainbow or in the glitter's colours.
   Layers in the water: seven rainbow layers (or shades of the water's colour) that lie level with the surface; a shake
   swirls them into marbled ribbons, then they float back into stripes.
   Depth of field (Soft / Dreamy) keeps the stickers sharp, softens the glitter behind them and turns a few pieces at the

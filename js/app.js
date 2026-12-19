@@ -589,6 +589,7 @@
       part(lslider("How strong the colour is", "water_str", 10, 100, 5, "%"), true),
       part(lslider("How full the jar is", "water_lvl", 50, 100, 5, "%"), true),
       part(lcheck("Shimmering light", "shimmer"), true),
+      part(choice("Bubble colours", "bubble_col", C.BUBBLE_COLOURS, true), true),
       choice("Glitter", "glitter", [[0, "Off"], [1, "A little"], [2, "Some"], [3, "Lots"]], true),
       choice("Cute sequins", "sequins", [[0, "Off"], [1, "A few"], [2, "Some"], [3, "Lots"]], true),
       el("h3", { text: "Sequin shapes" }), shapes,
@@ -634,13 +635,14 @@
         el("p", { html: "<b>Phone or anywhere else:</b> make a looping video (one loop, 16 to 48 seconds) and set it with a video wallpaper app." }),
         el("p", { class: "note", text: "The link opens the moving picture filling the whole window (double-click for full screen). Your own pictures are not in links." })])];
     return el("div", {}, [
-      el("p", { class: "note", text: "Stickers bob, float, swim and blink, the waves sway and little things drift by." }),
+      el("p", { class: "note", text: "Stickers bob, float, swim and blink, the waves roll and little things drift by." }),
       el("div", { class: "row gap wrap" }, [show]),
       el("h3", { text: "Glitter jar" }),
       jarOn, jarBox,
       el("h3", { text: "Movement" }),
       lv,
       choice("Speed", "speed", [[0.5, "Slow and dreamy"], [1, "Normal"], [1.5, "Quick"]]),
+      choice("Waves", "wave_move", C.WAVE_MOVES),
       choice("Floating things", "particles", [[0, "Off"], [1, "A few"], [2, "Some"], [3, "Lots"]]),
       choice("Smoothness", "fps", [[24, "24 frames a second (light)"], [30, "30 frames a second"], [60, "60 frames a second (smoothest)"]]),
       blink, sweep].concat(useIt));
