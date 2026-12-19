@@ -82,12 +82,13 @@
       return { x: sp.x, y: sp.y, cx: sp.cx, cy: sp.cy, s: sp.s, big: sp.big, kind: sp.kind,
                img: canvasFor(sp), blinkImg: sp.blink ? canvasFor({ w: sp.w, h: sp.h, data: sp.blink }) : null };
     });
-    if (this.sheen) this.sprites.forEach(function (sp) {
+    var bake = !D.stkOwn ? this.sheen : D.sheenStk ? { x: D.sheenStk.x, y: D.sheenStk.y, c: canvasFor(D.sheenStk) } : null;
+    if (bake) this.sprites.forEach(function (sp) {
       [sp.img, sp.blinkImg].forEach(function (c) {
         if (!c) return;
         var g2 = c.getContext("2d");
         g2.globalCompositeOperation = "source-atop";
-        g2.drawImage(self.sheen.c, self.sheen.x - sp.x, self.sheen.y - sp.y);
+        g2.drawImage(bake.c, bake.x - sp.x, bake.y - sp.y);
         g2.globalCompositeOperation = "source-over";
       });
     });

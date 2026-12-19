@@ -14,7 +14,11 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   fewer stickers (or as usual, or none). And synthwave scenes with a neon grid floor: the grid rolls toward you,
   a red galaxy turns, a neon city's windows blink, a moon goes round a ringed planet, stars twinkle around a smiling
   moon, northern lights wave over neon mountains, smiling clouds drift past a pastel rainbow (or just the synth sun)
-- stickers up to 250%, and a few extra-big stickers if you like
+- "My own mix": build a scene from parts - a sky (sun, day to night, galaxy, planet, moon, northern lights, rainbow...),
+  something in the middle (clouds, balloons, cloud castle, neon city, hills, fish...), a ground (meadow, candy hills, snow
+  village, seabed, fairy garden, seaside, neon grid...) and an extra on top (snow, sprinkles, fireflies, bubbles...)
+- stickers up to 250%, and a few extra-big stickers if you like; outline colour (like the theme, white, pastel rainbow,
+  neon, gold ...); the foil over everything, only the stickers or only the background; light and shade in each wave
 - writing-paper lines, patterns and frames, a name tag with a logo, a desk card with encouragements, a mood row and reminders;
   on a phone picture the tag and the card keep clear of the clock and the app dock, and the card steps out of the tag's way
 - your own pictures as stickers (a PNG with a see-through background is cut out along its outline)

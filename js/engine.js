@@ -30,6 +30,17 @@
   C.DECO_COLOURS = ["Auto", "White", "Pink", "Mint", "Blue", "Dark"];
   var DECO_RGB = { "White": [255, 255, 255], "Pink": [255, 150, 190], "Mint": [150, 225, 195], "Blue": [140, 195, 250], "Dark": [60, 40, 90] };
   C.CARD_POS = ["Top right", "Top left", "Bottom right", "Bottom left", "Middle right", "Middle left"];
+  // the stickers' outlines: the theme's (white, or neon in Arcade and Cyberpunk), or a colour of your choice
+  C.OUTLINES = ["Like the theme", "White", "Pastel rainbow", "Neon", "Theme colours", "Gold", "Pink", "Lilac", "Mint", "Sky blue", "Dark"];
+  var OUTLINE_RGB = { "Pastel rainbow": [[255, 170, 210], [255, 200, 150], [255, 236, 150], [170, 235, 200], [165, 210, 255], [205, 180, 255]],
+                      "Neon": [[255, 60, 190], [0, 230, 255], [110, 255, 130], [255, 230, 70]], "Gold": [[255, 212, 100]], "Pink": [[255, 150, 196]],
+                      "Lilac": [[196, 166, 255]], "Mint": [[140, 232, 196]], "Sky blue": [[140, 200, 255]], "Dark": [[84, 52, 96]] };
+  function outlineRims(S, look, acc) {
+    if (S.outline === "White") return null;
+    if (S.outline === "Theme colours") return acc.slice();
+    return OUTLINE_RGB[S.outline] || look.rims || null;
+  }
+  C.FOIL_ON = ["Everything", "Only the stickers", "Only the background"];
   C.CARD_STYLES = ["Yellow note", "Pink note", "Mint note", "Blue note", "Notebook page", "Index card"];
   var NOTE_RGB = { "Yellow note": [255, 243, 160], "Pink note": [255, 206, 224], "Mint note": [196, 242, 222], "Blue note": [205, 228, 255] };
   var TAPE_RGB = { "Yellow note": [255, 160, 195], "Pink note": [150, 220, 190], "Mint note": [255, 160, 195], "Blue note": [255, 214, 110],
@@ -46,9 +57,11 @@
 
   C.DEFAULTS = {
     base: "pink", cols: null, seed: 1, res: "This screen", kinds: null, zones: [],
-    smooth: 0, waves: 8, wave: 100, size: 100, big: 100, tiny: 100, huge: 0, faces: true,
+    smooth: 0, wave_shade: 0, waves: 8, wave: 100, size: 100, big: 100, tiny: 100, huge: 0, faces: true,
+    outline: "Like the theme", foil_on: "Everything",
     holo: 35, glass: 0, shine: 35, chrome: 0, glitter: 0,
     scan: 0, split: 0, glitch: 0, grain: 0, vig: 0, horizon: false, scene: "Off", scene_cols: "The scene's own", scene_stk: "Fewer",
+    scene_sky: "Smiling sun", scene_mid: "Drifting clouds", scene_gnd: "Flower meadow", scene_fx: "Nothing",
     tag: "", tag_pos: "Bottom right", tag_size: 100, tag_y: 0, logo: "None", logo_side: "Left", logo_file: "",
     paper: "Off", paper_col: "Auto", paper_gap: 56, paper_str: 45, paper_thick: 100,
     pattern: "Off", pattern_col: "Auto", pattern_size: 100, pattern_str: 55, frame: "Off", frame_col: "Auto", frame_w: 100,
@@ -325,6 +338,14 @@
         var tint = i % 2 ? WHITE : [50, 30, 70];
         for (y = 0; y < ph; y++) { var m = mix(flat, mix(G[y], tint, 0.07), cfg.smooth); cols[0][y] = m[0]; cols[1][y] = m[1]; cols[2][y] = m[2]; }
       } else for (ch = 0; ch < 3; ch++) cols[ch].fill(flat[ch]);
+      if (cfg.wave_shade > 0) {               // light and shade: every wave light at its crest and deeper toward the next one
+        var sh = cfg.wave_shade, ytop = y0 - amp, ynext = i + 1 < n ? h * (0.04 + 0.96 * (i + 1) / n) + amp : h, deep = [70, 40, 96];
+        for (y = 0; y < ph; y++) {
+          var tt = Math.max(0, Math.min(1, ((y + 0.5) * h / ph - ytop) / Math.max(1, ynext - ytop)));
+          var cc = mix(mix([cols[0][y], cols[1][y], cols[2][y]], WHITE, 0.55 * sh * (1 - tt) * (1 - tt)), deep, 0.38 * sh * Math.pow(tt, 1.4));
+          cols[0][y] = cc[0]; cols[1][y] = cc[1]; cols[2][y] = cc[2];
+        }
+      }
       var light = [0, 1, 2].map(function (ch) { var t = tabs[ch], a = new Uint8Array(ph); for (var y = 0; y < ph; y++) a[y] = t[cols[ch][y]]; return a; });
       waves.push({ y0: y0, amp: amp, wl: wl, phs: phs, cols: cols, light: light });
     }
@@ -637,7 +658,8 @@
   }
 
   // ================================================================== sheen (cute_wallpaper_pro.py)
-  function holographic(pic, amount) {         // rainbow foil: soft diagonal stripes of every colour over the whole picture
+  function holographic(pic, amount, mask) {   // rainbow foil: soft diagonal stripes of every colour over the whole picture
+                                              // (mask: only where a sticker is)
     var w = pic.w, h = pic.h;
     [[0.24, 0.55, 0.32, 0.55], [0.075, -0.9, 0.10, 0.45]].forEach(function (q) {
       var P = Math.max(8, trunc(q[0] * w)), tbl = new Uint8Array(P * 3), ov = new Uint8Array(w * h * 3);
@@ -653,8 +675,16 @@
           if (++p === P) p = 0;
         }
       }
-      blendConst(pic, ov, q[2] * amount);
+      if (mask) blendMasked(pic, ov, q[2] * amount, mask); else blendConst(pic, ov, q[2] * amount);
     });
+  }
+  function blendMasked(pic, ov, a, mask) {    // like blendConst, only where mask is not 0
+    a = Math.max(0.0, Math.min(1.0, a));
+    var buf = pic.buf, n = pic.w * pic.h;
+    for (var p = 0; p < n; p++) {
+      if (!mask[p]) continue;
+      for (var i = 3 * p, e = i + 3; i < e; i++) buf[i] = trunc(buf[i] * (1 - a)) + trunc(ov[i] * a + 0.5);
+    }
   }
   function shiny(pic, amount) {               // glossy light: a soft glow from the top and two light streaks
     var w = pic.w, h = pic.h, y;
@@ -1211,7 +1241,9 @@
       horizon: !!S.horizon, scene: C.sceneName ? C.sceneName(S.scene) : "Off", scene_cols: S.scene_cols, zones: (S.zones || []).slice(), tag: S.tag || "", tag_pos: S.tag_pos, tag_size: pc("tag_size"), tag_y: pc("tag_y") || 0,
       logo: C.LOGOS.indexOf(S.logo) >= 0 ? S.logo : "None", logo_side: S.logo_side, logo_file: S.logo_file || "",
       paper: pick(S.paper, C.PAPER_STYLES, "Off"), paper_col: S.paper_col, paper_gap: parseFloat(S.paper_gap),
-      paper_str: pc("paper_str"), paper_thick: pc("paper_thick"), foam: look.foam || null, rims: look.rims || null,
+      paper_str: pc("paper_str"), paper_thick: pc("paper_thick"), foam: look.foam || null, rims: outlineRims(S, look, acc),
+      wave_shade: pc("wave_shade") || 0, foil_on: pick(S.foil_on, C.FOIL_ON, "Everything"),
+      scene_sky: S.scene_sky, scene_mid: S.scene_mid, scene_gnd: S.scene_gnd, scene_fx: S.scene_fx,
       bigs: bigs, smalls: smalls,
       pattern: pick(S.pattern, C.PATTERNS, "Off"), pattern_col: S.pattern_col, pattern_size: pc("pattern_size"), pattern_str: pc("pattern_str"),
       frame: pick(S.frame, C.FRAMES, "Off"), frame_col: S.frame_col, frame_w: pc("frame_w"),
@@ -1234,8 +1266,10 @@
     drawPaper(pic, cfg);
     if (cfg.horizon) horizon(pic);
     if (cfg.scene !== "Off" && C.drawScene) C.drawScene(pic, cfg);   // (over the synthwave sun, like the live wallpaper)
-    var glass = cfg.glass, shine = cfg.shine, chrome = cfg.chrome, rims = cfg.rims;
-    pic.track = glass > 0 || chrome > 0;
+    var glass = cfg.glass, shine = cfg.shine, chrome = cfg.chrome, rims = cfg.rims, foil = cfg.holo > 0 ? cfg.foil_on : "";
+    if (foil === "Only the background") holographic(pic, cfg.holo);
+    pic.track = glass > 0 || chrome > 0 || foil === "Only the stickers";
+    if (pic.track) pic.own.fill(0);
     var jobs = useMine(cfg, makeJobs(cfg));
     jobs.forEach(function (j, idx) {
       var maker = j[0], x = j[1], y = j[2], s = j[3], ang = j[4], big = j[5];
@@ -1251,7 +1285,8 @@
       if (progress && idx % 8 === 7) progress(idx + 1, jobs.length);
     });
     pic.track = false;
-    if (cfg.holo > 0) holographic(pic, cfg.holo);
+    if (foil === "Everything") holographic(pic, cfg.holo);
+    else if (foil === "Only the stickers") holographic(pic, cfg.holo, pic.own);
     if (shine > 0) shiny(pic, shine);
     glints(pic, cfg, k);
     if (cfg.glitter > 0) glitter(pic, cfg, k, cfg.glitter);
@@ -1353,12 +1388,21 @@
       if (progress && idx % 8 === 7) progress("stickers", (idx + 1) / jobs.length);
       return sp;
     });
-    var sheen = layer(cfg);                   // holographic foil and shiny light lie over everything below
-    if (cfg.holo > 0) holographic(sheen, cfg.holo);
+    var sheen = layer(cfg), foil = cfg.holo > 0 ? cfg.foil_on : "";   // holographic foil and shiny light over everything below
+    if (foil && foil !== "Only the stickers") holographic(sheen, cfg.holo);
     if (cfg.shine > 0) shiny(sheen, cfg.shine);
     var gl = cfg.glitter > 0 ? glitterSpecs(cfg, cfg.glitter) : { dots: [], stars: [] };
     gl.dots.forEach(function (d) { drawGlitterDot(sheen, d, 1.0); });
     out.sheen = crop(sheen);
+    out.sheenStk = null;                      // (the stickers' own sheen, when the foil is only on them or only behind them)
+    if (foil && foil !== "Everything") {
+      var s2 = layer(cfg);
+      if (foil === "Only the stickers") holographic(s2, cfg.holo);
+      if (cfg.shine > 0) shiny(s2, cfg.shine);
+      gl.dots.forEach(function (d) { drawGlitterDot(s2, d, 1.0); });
+      out.sheenStk = crop(s2);
+      out.stkOwn = true;
+    }
     function twinkle(x, y, s, draw) {         // every glint and glitter star becomes a little sprite that can twinkle
       var size = Math.ceil(2 * 1.4 * s) + 6, p = new C.Pic(size, size, true);
       draw(p, size / 2, size / 2);

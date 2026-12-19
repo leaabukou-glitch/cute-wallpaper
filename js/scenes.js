@@ -18,7 +18,7 @@
   var pow = Math.pow, min = Math.min, max = Math.max, trunc = Math.trunc, floor = Math.floor, log = Math.log, atan2 = Math.atan2;
   var mix = C.mix, circle = C.circle, ellipse = C.ellipse, PyRandom = C.PyRandom;
   var SPARK = C.star(0, 0, 1.0, 4, 0.26, 0.0), DOT = circle(0, 0, 1.0), WHITE = [255, 255, 255], INK = [70, 40, 80];
-  C.SCENES = ["Off", "Sunny day", "Cloud castle", "Candy land", "Hills, day to night", "Seaside, day to night",
+  C.SCENES = ["Off", "My own mix", "Sunny day", "Cloud castle", "Candy land", "Hills, day to night", "Seaside, day to night",
               "Snow village", "Aquarium", "Fairy garden",
               "Synth sun", "Red galaxy", "Neon city", "Ringed planet", "Moon and stars", "Northern lights", "Pastel rainbow"];
   var ALIAS = { "Moon over the sea": "Moon and stars", "Rainbow and clouds": "Pastel rainbow" };   // (names of the first version)
@@ -85,6 +85,7 @@
 
   // ---------------------------------------------------------------- the parts every scene shares
   function Parts(w, h, cfg) {
+    this.cfg = cfg || {}; this.glows = [];
     this.w = w; this.h = h; this.S = min(w, h); this.sc = sqrt(w * h) / 1440;
     this.yh = trunc(h * 0.64);                // the horizon (where the synthwave sun's horizon is)
     this.back = null; this.front = null; this.sky = []; this.stars = []; this.grid = null;
@@ -113,7 +114,7 @@
   };
   Parts.prototype.skyBack = function (top, bot, aTop, aBot) {   // a night sky over the whole picture down to the horizon
     if (this.mode === 1) return;               // (your gradient and its waves are the sky)
-    var yh = this.yh, b = this.back = NP(this.w, yh + 2), cs = this.cols, night = [12, 6, 30], mode = this.mode;
+    var yh = this.skyTo || this.yh, b = this.back = NP(this.w, yh + 2), cs = this.cols, night = [12, 6, 30], mode = this.mode;   // (a mix: down to the bottom)
     rows(b, 0, yh + 2, function (y) {
       var t = y / yh, c;
       if (mode === 2) { c = mix(C.lerp3(cs[0], cs[1], cs[2], t * 0.9), night, 0.74 - 0.28 * t); return [c[0], c[1], c[2], 0.94]; }
@@ -560,10 +561,10 @@
   // Night layers peak at u = 0.5; sunset and sunrise at 0.25 and 0.75.
   var NIGHT = { pa: 1, pm: 1, ph: -PI / 2 }, DUSK = { pa: 1, pm: 2, ph: -PI / 2, pw: 3 };
   function dayCycle(P, r, yh) {
-    var w = P.w, S = P.S;
-    if (P.mode !== 1) P.layer(gradPic([[140, 205, 255], [190, 228, 255], [255, 236, 246]]), stretch({ w: 8, h: 128 }, 0, 0, w, yh));
-    P.layer(gradPic([[120, 90, 190], [255, 140, 170], [255, 205, 140]]), stretch({ w: 8, h: 128 }, 0, 0, w, yh, DUSK));
-    P.layer(gradPic([[14, 16, 54], [44, 38, 110], [96, 64, 146]]), stretch({ w: 8, h: 128 }, 0, 0, w, yh, Object.assign({ pw: 1.6 }, NIGHT)));
+    var w = P.w, S = P.S, sh = P.skyTo || yh;  // (the sky reaches sh: in a mix, down to the bottom)
+    if (P.mode !== 1) P.layer(gradPic([[140, 205, 255], [190, 228, 255], [255, 236, 246]]), stretch({ w: 8, h: 128 }, 0, 0, w, sh));
+    P.layer(gradPic([[120, 90, 190], [255, 140, 170], [255, 205, 140]]), stretch({ w: 8, h: 128 }, 0, 0, w, sh, DUSK));
+    P.layer(gradPic([[14, 16, 54], [44, 38, 110], [96, 64, 146]]), stretch({ w: 8, h: 128 }, 0, 0, w, sh, Object.assign({ pw: 1.6 }, NIGHT)));
     var st = NP(w, yh);
     for (var i = 0; i < trunc(110 * w * yh / (S * S)); i++) {
       var x = r.uniform(0, w), y = r.uniform(0, yh * 0.85), s = r.uniform(0.8, 2.0) * S / 1080;
@@ -859,6 +860,441 @@
     }
   });
   function acc0(P, i) { var a = P.acc.length ? P.acc : DEF_ACC; return a[i % a.length]; }
+
+  // ================================================================ "My own mix": a scene put together from parts - a sky,
+  // something in the middle, a ground and an extra on top - taken from the scenes above. Every part has its own dice, so
+  // changing one part never moves the others. The horizon is the same as the synthwave floor's (P.yh).
+  C.SCENE_SKY = ["Just my gradient", "Smiling sun", "Day to night", "Donut sun", "Red galaxy", "Ringed planet", "Moon and stars",
+                 "Northern lights", "Synth sun", "Rainbow"];
+  C.SCENE_MID = ["Nothing", "Drifting clouds", "Rising balloons", "Cloud castle", "Flying unicorn", "Neon city", "Rolling hills",
+                 "Swimming fish", "Butterflies"];
+  C.SCENE_GND = ["Nothing", "Flower meadow", "Candy hills", "Snow village", "Seabed", "Fairy garden", "Seaside", "Hills with a house",
+                 "Neon grid"];
+  C.SCENE_FX = ["Nothing", "Falling snow", "Sprinkles", "Fireflies", "Rising bubbles", "Twinkling stars", "Light rays", "Falling petals"];
+  var MIX_DEF = { scene_sky: "Smiling sun", scene_mid: "Drifting clouds", scene_gnd: "Flower meadow", scene_fx: "Nothing" };
+  function windowGlow(P, pic, o) {           // lit windows: they glow at night (with Day to night), else they flicker softly
+    P.glows.push([pic, Object.assign(o, P.dayNight ? Object.assign({ pw: 1.2 }, NIGHT) : { pa: 0.45, pm: 3, pw: 0.6 })]);
+  }
+  function cloudStrip(P, r, n, size, y, scroll, ph) {
+    var items = [];
+    for (var i = 0; i < n; i++) items.push([cloudPic(size * r.uniform(0.75, 1.1), r.random() < 0.5), (i + r.uniform(0.2, 0.8)) * P.w / n, size * 0.9]);
+    P.layer(stripOf(P, Math.ceil(size * 2.1), items), { scroll: scroll, x: 0, y: y, bob: 0.007 * P.h, bm: 2, ph: ph || 0 });
+  }
+
+  var SKY = {
+    "Smiling sun": function (P) {
+      var w = P.w, h = P.h, S = P.S, R = 0.1 * S, sx = 0.5 * w, sy = 0.17 * h;
+      P.layer(glowPic(R * 3.4, [255, 236, 160], 0.6, 2.6), { cx: sx, cy: sy, pa: 0.4, pm: 2 });
+      P.layer(raysPic(R, [[255, 226, 120], [255, 190, 150]], 12), { cx: sx, cy: sy, spin: 1 });
+      P.layer(sunFacePic(R), { cx: sx, cy: sy, sw: 0.08, sm: 2 });
+    },
+    "Day to night": function (P, r) { dayCycle(P, r, P.yh); P.dayNight = true; },
+    "Donut sun": function (P) {
+      var w = P.w, h = P.h, S = P.S, dn = NP(Math.ceil(0.4 * S), Math.ceil(0.4 * S));
+      stk(P, dn, "donut", dn.w / 2, dn.h / 2, 0.11 * S, 0, 17);
+      P.layer(glowPic(0.26 * S, [255, 200, 230], 0.55, 2.6), { cx: 0.7 * w, cy: 0.16 * h, pa: 0.4, pm: 2 });
+      P.layer(dn, { cx: 0.7 * w, cy: 0.16 * h, spin: 1 });
+    },
+    "Red galaxy": function (P, r) {
+      var w = P.w, yh = P.yh, R = 0.7 * min(w, yh * 1.5), cx = w / 2, cy = 0.46 * yh, ph = r.uniform(0, TAU);
+      P.skyBack([10, 0, 14], [70, 8, 44], 0.95, 0.9);
+      P.twinkles(r, trunc(150 * w * yh / (P.S * P.S)), 0, 0, w, yh, [WHITE, WHITE, [255, 200, 210], [255, 225, 160]]);
+      P.layer(nebulaPic(Math.ceil(w), Math.ceil(yh), r, [[220, 30, 90], [150, 20, 120], [255, 90, 120]]), { cx: w / 2, cy: yh / 2, pa: 0.45, pm: 1, ph: r.uniform(0, TAU) });
+      var g = galaxyPics(R, ph);
+      P.layer(g.arms, { cx: cx, cy: cy, tilt: -0.35, sy: 0.42, spin: 1 });
+      P.layer(g.core, { cx: cx, cy: cy, tilt: -0.35, sy: 0.42, spin: 2, pa: 0.2, pm: 2 });
+    },
+    "Ringed planet": function (P, r) {
+      var w = P.w, yh = P.yh, S = P.S, R = 0.17 * min(w, yh * 1.3), cx = 0.55 * w, cy = 0.42 * yh;
+      P.skyBack([8, 6, 34], [52, 28, 104], 0.94, 0.9);
+      P.twinkles(r, trunc(130 * w * yh / (S * S)), 0, 0, w, yh, [WHITE, [255, 236, 170], [210, 220, 255]], function (x, y) {
+        return (x - cx) * (x - cx) + (y - cy) * (y - cy) > 4 * R * R;
+      });
+      var pl = planetPic(R, r), moon = ballPic(0.2 * R, [255, 224, 160]);
+      var orbit = { cx: cx, cy: cy, orx: 2.75 * R, ory: 2.75 * R * 0.36, tilt: pl.tilt, spin: 1, rot0: 0.4, bob: 0.03 * R, bm: 1 };
+      P.layer(moon, Object.assign({ half: 1 }, orbit));
+      P.layer(glowPic(R * 2.6, [200, 160, 255], 0.35, 3), { cx: cx, cy: cy, pa: 0.4, pm: 1, bob: 0.03 * R, bm: 1 });
+      P.layer(pl.pic, { cx: cx, cy: cy, bob: 0.03 * R, bm: 1 });
+      P.layer(moon, Object.assign({ half: -1 }, orbit));
+      P.layer(ballPic(0.12 * R, [200, 225, 255]), { cx: 0.16 * w, cy: 0.28 * yh, bob: 0.06 * R, bm: 2, ph: 1.3 });
+    },
+    "Moon and stars": function (P, r) {
+      var w = P.w, yh = P.yh, S = P.S, M = 0.14 * min(w, yh * 1.4), cx = w / 2, cy = 0.36 * yh;
+      P.skyBack([10, 12, 44], [46, 36, 108], 0.94, 0.9);
+      P.twinkles(r, trunc(220 * w * yh / (S * S)), 0, 0, w, yh, [WHITE, WHITE, [255, 240, 190], [210, 225, 255]], function (x, y) {
+        return (x - cx) * (x - cx) + (y - cy) * (y - cy) > 3 * M * M;
+      }, 0.1);
+      P.layer(glowPic(M * 3.2, [255, 248, 225], 0.5, 2.6), { cx: cx, cy: cy, pa: 0.4, pm: 2 });
+      P.layer(moonPic(M), { cx: cx, cy: cy, bob: 0.04 * M, bm: 1 });
+    },
+    "Northern lights": function (P, r) {
+      var w = P.w, yh = P.yh, S = P.S;
+      P.skyBack([4, 10, 26], [18, 46, 64], 0.95, 0.92);
+      P.twinkles(r, trunc(150 * w * yh / (S * S)), 0, 0, w, yh * 0.9, [WHITE, [210, 230, 255], [255, 240, 200]]);
+      [[0.38, 0.09, [110, 255, 190], [200, 120, 255], 1, 2, 0.9], [0.5, 0.07, [100, 230, 255], [255, 140, 210], -1, 3, 0.6]].forEach(function (A) {
+        var tile = NP(w, yh), p1 = r.uniform(0, TAU), p2 = r.uniform(0, TAU), p3 = r.uniform(0, TAU);
+        paint(tile, 0, 0, w, yh, function (x, y) {
+          var X = x / w, base = (A[0] + A[1] * sin(TAU * A[5] * X + p1) + 0.03 * sin(TAU * 7 * X + p2)) * yh;
+          var up = (base - y) / (0.32 * yh);
+          if (up < -0.06 || up > 1.4) return null;
+          var rays = 0.5 + 0.5 * pow(sin(TAU * 41 * X + 3 * sin(TAU * 2 * X + p3)), 2);
+          var I = (up < 0 ? smooth(1 + up / 0.06) : exp(-up * 2.2)) * rays * A[6], c = mix(A[2], A[3], smooth(up / 1.1));
+          return [c[0], c[1], c[2], min(1, I)];
+        });
+        P.layer(tile, { scroll: A[4], x: 0, y: 0, pa: 0.3, pm: 2, ph: p1 });
+      });
+    },
+    "Synth sun": function (P, r) {
+      var w = P.w, h = P.h, yh = P.yh, R = min(0.22 * h, 0.30 * w), sx = w / 2, sy = yh - 0.545 * R;
+      P.layer(glowPic(R * 1.9, [255, 80, 190], 0.5, 3), { cx: sx, cy: sy, pa: 0.35, pm: 2 });
+      P.layer(sunPic(R, [255, 236, 110], [255, 60, 150], true), { cx: sx, cy: sy });
+      P.twinkles(r, 14, 0, 0, w, yh * 0.8, [WHITE, [255, 236, 160]], null, 0.6);
+    },
+    "Rainbow": function (P, r) {
+      var w = P.w, yh = P.yh, Ro = 0.42 * min(w, yh * 1.35), bw = 0.42 * Ro, cx = w / 2, cy = yh;
+      var cols = [[255, 122, 160], [255, 170, 112], [255, 226, 112], [140, 226, 160], [120, 192, 255], [152, 150, 250], [204, 142, 250]];
+      var rb = NP(w, yh + 2);
+      paint(rb, cx - Ro - 2, cy - Ro - 2, cx + Ro + 2, cy + 2, function (x, y) {
+        if (y > cy) return null;
+        var d = sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)), k = (Ro - d) / bw;
+        if (k < 0 || k > 1) return null;
+        var f = k * 7, b = min(6, floor(f)), fr = f - b, col = cols[b];
+        if (fr > 0.85 && b < 6) col = mix(col, cols[b + 1], smooth((fr - 0.85) / 0.15));
+        col = mix(col, WHITE, 0.12 + 0.18 * pow(abs(fr - 0.5) * 2, 4));
+        return [col[0], col[1], col[2], 0.9 * smooth(k * bw / 2) * smooth((1 - k) * bw / 2)];
+      });
+      P.layer(rb, { cx: w / 2, cy: (yh + 2) / 2, pa: 0.15, pm: 1 });
+      P.twinkles(r, 20, 0, 0, w, yh, [WHITE, [255, 236, 160], [255, 200, 230], [200, 230, 255]], null, 0.55);
+    }
+  };
+
+  var MID = {
+    "Drifting clouds": function (P, r) {
+      var cs = 0.11 * P.S;
+      cloudStrip(P, r, 3, cs * 0.8, 0.4 * P.h, -1, 0);
+      cloudStrip(P, r, 2, cs * 1.1, 0.24 * P.h, -2, 1);
+    },
+    "Rising balloons": function (P, r) {
+      var w = P.w, h = P.h, S = P.S, bal = NP(w, h), acc = P.acc.length ? P.acc : DEF_ACC;
+      for (var i = 0; i < 4; i++) {
+        var bp = balloonPic(0.065 * S * r.uniform(0.8, 1.2), acc[i % acc.length], acc[(i + 2) % acc.length]), bx = (i + r.uniform(0.2, 0.8)) * w / 4, by = r.uniform(0.1, 0.9) * h;
+        [by - h, by, by + h].forEach(function (yy) { drawPicT(bal, bp, [1, 0, 0, 1, bx - bp.w / 2, yy - bp.h / 2], 1); });
+      }
+      P.layer(bal, { vscroll: 1, x: 0, y: 0 });
+    },
+    "Cloud castle": function (P) {
+      var w = P.w, h = P.h, S = P.S, isl = NP(Math.ceil(0.9 * S), Math.ceil(0.85 * S)), ic = isl.w / 2, cl = cloudPic(0.3 * S, true);
+      drawPicT(isl, cl, [1, 0, 0, 1, ic - cl.w / 2, isl.h - cl.h], 1);
+      stk(P, isl, "castle", ic, isl.h - cl.h - 0.02 * S, 0.17 * S, 0, 31);
+      P.layer(isl, { cx: 0.5 * w, cy: 0.44 * h, bob: 0.015 * h, bm: 1 });
+      [[0.16, 0.3], [0.84, 0.38]].forEach(function (q, i) { P.layer(cloudPic(0.09 * S, i === 0), { cx: q[0] * w, cy: q[1] * h, bob: 0.012 * h, bm: 2, ph: i * 2 }); });
+    },
+    "Flying unicorn": function (P) {
+      var S = P.S, uni = NP(Math.ceil(0.3 * S), Math.ceil(0.3 * S));
+      stk(P, uni, "unicorn", uni.w / 2, uni.h / 2, 0.08 * S, 0, 23);
+      P.layer(stripOf(P, uni.h, [[uni, 0.5 * P.w, uni.h / 2]]), { scroll: -1, x: 0, y: 0.3 * P.h, bob: 0.02 * P.h, bm: 3 });
+    },
+    "Neon city": function (P, r) {            // a skyline standing on the horizon (its walls go down to the ground)
+      var w = P.w, h = P.h, yh = P.yh, S = P.S, f = NP(w, h), blink = NP(w, h), x;
+      [[0.3, [62, 30, 104], 0], [0.2, [26, 10, 52], 1]].forEach(function (L) {
+        x = -r.uniform(0, 0.05) * w;
+        while (x < w) {
+          var bw = r.uniform(0.07, 0.15) * w, bh = r.uniform(0.35, 1) * L[0] * yh, top = yh - bh, x1 = x + bw, x0 = x;
+          var neon = r.choice([[255, 100, 200], [110, 230, 255], [190, 130, 255]]), near = L[2];
+          paint(f, x0, top, x1, h, function (px, py) {
+            var e = min(px - x0, x1 - px, py - top);
+            return near && e < 2.4 * P.sc ? [neon[0], neon[1], neon[2], 1] : [L[1][0], L[1][1], L[1][2], 1];
+          });
+          var ww = 0.012 * S, wh = 0.016 * S, gx = 0.026 * S, gy = 0.034 * S;
+          for (var wy = top + gy * 0.8; wy < h - gy * 0.6; wy += gy) {
+            for (var wx = x0 + gx * 0.6; wx < x1 - gx * 0.6; wx += gx) {
+              var lit = r.random();
+              if (lit > (near ? 0.45 : 0.25)) continue;
+              var wc = r.choice([[255, 222, 120], [255, 150, 210], [130, 225, 255]]);
+              (near && lit < 0.12 ? blink : f).draw(C.rrect(0, 0, ww / 2, wh / 2, ww * 0.2), wc, near ? 0.95 : 0.55, wx + ww / 2, wy + wh / 2, 1.0, 1.0, 0.0);
+            }
+          }
+          if (near && r.random() < 0.35) {
+            var ax = x0 + bw * 0.5;
+            f.draw(C.capsule(0, 0, 0, -0.06 * S, 1.5 * P.sc), neon, 1.0, ax, top, 1.0, 1.0, 0.0);
+            blink.draw(DOT, [255, 90, 120], 1.0, ax, top - 0.06 * S, 4.5 * P.sc, 1.0, 0.0);
+            blink.draw(DOT, [255, 90, 120], 0.25, ax, top - 0.06 * S, 12 * P.sc, 1.0, 0.0);
+          }
+          x = x1 + r.uniform(0, 0.012) * w;
+        }
+      });
+      P.layer(f, { cx: w / 2, cy: h / 2 });
+      P.layer(blink, { cx: w / 2, cy: h / 2, pa: 1, pm: 3 });
+    },
+    "Rolling hills": function (P, r) {
+      var w = P.w, h = P.h, S = P.S, yh = P.yh - 0.04 * h;
+      var far = moundPic(P, yh - 0.04 * h, 0.1 * h, 2, [190, 200, 245], [170, 180, 235], 3 * P.sc, r.uniform(0, TAU));
+      P.layer(far, { cx: w / 2, cy: yh - 0.04 * h + far.h / 2 });
+      var mid = moundPic(P, yh + 0.06 * h, 0.09 * h, 1, [175, 230, 175], [140, 210, 160], 3.5 * P.sc, r.uniform(0, TAU));
+      for (var i = 0; i < 4; i++) {
+        var tx = (i + r.uniform(0.2, 0.8)) * w / 4, tp = treePic(0.05 * S * r.uniform(0.8, 1.2), r.choice([[120, 205, 130], [150, 220, 120], [110, 190, 150]]));
+        wrapX(w, tx, function (xx) { drawPicT(mid, tp, [1, 0, 0, 1, xx - tp.w / 2, mid.ridge(tx) - (yh + 0.06 * h) - tp.h + 0.01 * h], 1); });
+      }
+      P.layer(mid, { scroll: 1, x: 0, y: yh + 0.06 * h });
+    },
+    "Swimming fish": function (P, r) {
+      var w = P.w, h = P.h, S = P.S;
+      function fishStrip(names, y, n, size, dir, seed) {
+        var items = [];
+        for (var j = 0; j < n; j++) {
+          var fp = NP(Math.ceil(size * 3), Math.ceil(size * 3));
+          stk(P, fp, names[j % names.length], fp.w / 2, fp.h / 2, size, 0, seed + j);
+          items.push([fp, (j + r.uniform(0.2, 0.8)) * w / n, fp.h / 2]);
+        }
+        var p = stripOf(P, Math.ceil(size * 3), items, dir > 0);
+        P.layer(p, { scroll: -dir, x: 0, y: y - p.h / 2, bob: 0.01 * h, bm: 2, ph: seed });
+      }
+      fishStrip(["fish", "koi"], 0.36 * h, 2, 0.07 * S, 1, 100);
+      fishStrip(["fish", "whale"], 0.5 * h, 2, 0.065 * S, -1, 110);
+      fishStrip(["fish"], 0.62 * h, 3, 0.05 * S, 2, 120);
+      [[0.2, 0.44, 1], [0.8, 0.3, 2]].forEach(function (q, k) {
+        var jp = NP(Math.ceil(0.25 * S), Math.ceil(0.28 * S));
+        stk(P, jp, "jelly", jp.w / 2, jp.h / 2, 0.07 * S, 0, 130 + k);
+        P.layer(jp, { cx: q[0] * w, cy: q[1] * h, bob: 0.04 * h, bm: q[2], sw: 0.08, sm: 2 * q[2], ph: k * 1.7 });
+      });
+    },
+    "Butterflies": function (P, r) {
+      var w = P.w, h = P.h, S = P.S;
+      for (var i = 0; i < 3; i++) {
+        var bf = NP(Math.ceil(0.16 * S), Math.ceil(0.16 * S));
+        stk(P, bf, "butterfly", bf.w / 2, bf.h / 2, 0.045 * S, 0.2, 200 + i);
+        P.layer(bf, { cx: (0.2 + 0.3 * i) * w, cy: (0.48 + 0.07 * (i % 2)) * h, orx: 0.09 * w, ory: 0.04 * h, spin: i % 2 ? -1 : 1, rot0: r.uniform(0, TAU), bob: 0.012 * h, bm: 3 });
+      }
+    }
+  };
+
+  var GND = {
+    "Flower meadow": function (P, r) {
+      var w = P.w, h = P.h, S = P.S, top = 0.84 * h;
+      var hill = moundPic(P, top, 0.05 * h, 1, [170, 230, 160], [120, 200, 140], 4 * P.sc, r.uniform(0, TAU));
+      P.layer(hill, { cx: w / 2, cy: top + hill.h / 2 });
+      for (var i = 0; i < 5; i++) {
+        var fx = (i + r.uniform(0.2, 0.8)) * w / 5, fp = flowerPic(0.05 * S * r.uniform(0.85, 1.2), null, P, 50 + i);
+        P.layer(fp, { cx: fx, cy: hill.ridge(fx) + 0.01 * h, py: 0.97, sw: 0.12, sm: r.choice([1, 2]), ph: r.uniform(0, TAU) });
+      }
+    },
+    "Candy hills": function (P, r) {
+      var w = P.w, h = P.h, S = P.S, i;
+      function stripes(c1, c2) { return function (lx, ly) { var c = floor((lx + ly) * 4 + 8) % 2 ? c1 : c2; return mix(mix(c, WHITE, 0.3), c, clamp((ly + 1) / 1.6, 0, 1)); }; }
+      var far = moundPic(P, 0.72 * h, 0.12 * h, 2, [255, 200, 225], [240, 170, 210], 4 * P.sc, r.uniform(0, TAU));
+      P.layer(far, { cx: w / 2, cy: 0.72 * h + far.h / 2 });
+      var near = moundPic(P, 0.83 * h, 0.07 * h, 1, [200, 240, 220], [160, 220, 200], 4 * P.sc, r.uniform(0, TAU));
+      for (i = 0; i < 4; i++) {
+        var gx = (i + r.uniform(0.2, 0.8)) * w / 4, gy = near.ridge(gx) - 0.83 * h;
+        if (i % 2) stk(P, near, "cupcake", gx, gy - 0.02 * S, 0.05 * S, 0, 60 + i);
+        else kawaii(near, C.ellipse(0, 0, 1, 0.8), stripes(acc0(P, i), [255, 255, 255]), gx, gy + 0.01 * S, 0.035 * S);
+      }
+      P.layer(near, { cx: w / 2, cy: 0.83 * h + near.h / 2 });
+      for (i = 0; i < 4; i++) {
+        var lp = NP(Math.ceil(0.16 * S), Math.ceil(0.34 * S)), lx = (i + r.uniform(0.25, 0.75)) * w / 4;
+        lp.draw(C.capsule(0, 0, 0, 0.2 * S, 0.012 * S), [255, 250, 245], 1, lp.w / 2, 0.13 * S, 1, 1, 0, 2);
+        stk(P, lp, "lolly", lp.w / 2, 0.1 * S, 0.055 * S, 0, 70 + i);
+        P.layer(lp, { cx: lx, cy: (i % 2 ? near.ridge(lx) : far.ridge(lx)) + 0.005 * h, py: 0.98, sw: 0.1, sm: r.choice([1, 2]), ph: r.uniform(0, TAU) });
+      }
+    },
+    "Snow village": function (P, r) {
+      var w = P.w, h = P.h, S = P.S, top = 0.78 * h;
+      var snow = moundPic(P, top, 0.06 * h, 1, [250, 252, 255], [214, 226, 250], 3 * P.sc, r.uniform(0, TAU));
+      var off = Math.ceil(0.2 * h), glow = NP(w, snow.h + off), ground = NP(w, snow.h + off);
+      for (var i = 0; i < 5; i++) {
+        var tx = (i + r.uniform(0.1, 0.9)) * w / 5;
+        stk(P, ground, "tree", tx, snow.ridge(tx) - top + off - 0.075 * S, 0.075 * S * r.uniform(0.8, 1.15), 0, 40 + i);
+      }
+      drawPicT(ground, snow, [1, 0, 0, 1, 0, off], 1);
+      var walls = [[255, 236, 220], [220, 236, 255], [255, 226, 236]], roofs = [[255, 130, 150], [130, 170, 230], [180, 140, 220]];
+      [0.2, 0.5, 0.8].forEach(function (f, k) {
+        var s = 0.085 * S * r.uniform(0.9, 1.1), hp = housePic(s, walls[k], roofs[k]), hg = housePic(s, null, null, true), x = f * w;
+        var y = snow.ridge(x) - top + off - hp.h + 0.02 * h;
+        drawPicT(ground, hp, [1, 0, 0, 1, x - hp.w / 2, y], 1);
+        ground.draw(C.polygon([[-0.62, -0.32], [0.0, -0.92], [0.62, -0.32]], 0.12), WHITE, 1, x, y + 2.2 * s - 1.18 * s, s, 1, 0);
+        drawPicT(glow, hg, [1, 0, 0, 1, x - hg.w / 2, y], 1);
+      });
+      stk(P, ground, "snowman", 0.36 * w, snow.ridge(0.36 * w) - top + off - 0.05 * S, 0.06 * S, 0, 55);
+      P.layer(ground, { cx: w / 2, cy: top - off + ground.h / 2 });
+      windowGlow(P, glow, { cx: w / 2, cy: top - off + glow.h / 2 });
+      var pg = NP(Math.ceil(0.18 * S), Math.ceil(0.18 * S));
+      stk(P, pg, "penguin", pg.w / 2, pg.h / 2, 0.052 * S, 0, 66);
+      P.layer(pg, { cx: 0.66 * w, cy: snow.ridge(0.66 * w) + 0.015 * h, py: 0.85, sw: 0.14, sm: 4 });
+    },
+    "Seabed": function (P, r) {
+      var w = P.w, h = P.h, S = P.S, top = 0.8 * h, i;
+      for (i = 0; i < 6; i++) {
+        var sh = r.uniform(0.12, 0.22) * h, sp = NP(Math.ceil(0.06 * S), Math.ceil(sh)), sc = sp.w / 2, col = r.choice([[120, 210, 150], [90, 190, 170], [150, 220, 120]]), t;
+        for (t = 0; t < 1; t += 0.04) sp.draw(DOT, WHITE, 1, sc + 0.012 * S * sin(t * 9), sh * (1 - t), (0.014 - 0.007 * t) * S + 2 * P.sc, 1, 0);
+        for (t = 0; t < 1; t += 0.04) sp.draw(DOT, mix(col, WHITE, 0.25 * t), 1, sc + 0.012 * S * sin(t * 9), sh * (1 - t), (0.014 - 0.007 * t) * S, 1, 0);
+        P.layer(sp, { cx: (i + r.uniform(0.15, 0.85)) * w / 6, cy: top + 0.02 * h, py: 0.98, sw: 0.14, sm: r.choice([1, 2]), ph: r.uniform(0, TAU) });
+      }
+      var sand = moundPic(P, top, 0.05 * h, 1, [255, 236, 200], [240, 210, 170], 3 * P.sc, r.uniform(0, TAU));
+      for (i = 0; i < 18; i++) { var px = r.uniform(0, w); dot(sand, px, sand.ridge(px) - top + r.uniform(0.02, 0.12) * h, r.uniform(2, 5) * S / 1080, [230, 196, 160], 0.8); }
+      stk(P, sand, "castle", 0.5 * w, sand.ridge(0.5 * w) - top - 0.03 * S, 0.09 * S, 0, 140);
+      [["shell", 0.18], ["starfish", 0.78], ["shell", 0.92], ["starfish", 0.33]].forEach(function (q, k) {
+        stk(P, sand, q[0], q[1] * w, sand.ridge(q[1] * w) - top + 0.03 * h, 0.04 * S, r.uniform(-0.4, 0.4), 150 + k);
+      });
+      P.layer(sand, { cx: w / 2, cy: top + sand.h / 2 });
+    },
+    "Fairy garden": function (P, r) {
+      var w = P.w, h = P.h, S = P.S, top = 0.78 * h, i;
+      var grass = moundPic(P, top, 0.07 * h, 1, [180, 235, 170], [130, 205, 150], 3.5 * P.sc, r.uniform(0, TAU));
+      var off = Math.ceil(0.25 * h), gr = NP(w, grass.h + off);
+      [[0.22, 0.12], [0.62, 0.15], [0.9, 0.1]].forEach(function (q, k) {
+        stk(P, gr, "mushroom", q[0] * w, grass.ridge(q[0] * w) - top + off - 0.8 * q[1] * S, q[1] * S, 0, 160 + k);
+      });
+      drawPicT(gr, grass, [1, 0, 0, 1, 0, off], 1);
+      for (i = 0; i < 10; i++) {
+        var fx = r.uniform(0, w);
+        stk(P, gr, "flower", fx, grass.ridge(fx) - top + off + r.uniform(0.02, 0.15) * h, 0.026 * S * r.uniform(0.8, 1.2), 0, 170 + i);
+      }
+      stk(P, gr, "ladybug", 0.42 * w, grass.ridge(0.42 * w) - top + off + 0.04 * h, 0.032 * S, 0.3, 180);
+      P.layer(gr, { cx: w / 2, cy: top - off + gr.h / 2 });
+      for (i = 0; i < 5; i++) {
+        var x = (i + r.uniform(0.2, 0.8)) * w / 5, fp = flowerPic(0.055 * S * r.uniform(0.85, 1.25), null, P, 190 + i);
+        P.layer(fp, { cx: x, cy: grass.ridge(x) + 0.012 * h, py: 0.97, sw: 0.13, sm: r.choice([1, 2]), ph: r.uniform(0, TAU) });
+      }
+    },
+    "Seaside": function (P, r) {
+      var w = P.w, h = P.h, S = P.S, yh = P.yh;
+      P.layer(gradPic([[120, 205, 240], [80, 160, 225], [60, 120, 200]]), stretch({ w: 8, h: 128 }, 0, yh, w, h));
+      var hl = NP(w, Math.ceil(6 * P.sc));
+      hline(hl, hl.h / 2, 2.5 * P.sc, WHITE, 0.8);
+      P.layer(hl, { cx: w / 2, cy: yh });
+      [[0.06, 1, 0.5], [0.15, -1, 0.75], [0.27, 2, 1]].forEach(function (q, k) {
+        var wh = Math.ceil(0.03 * h), wv = NP(w, wh), n = 7 + 2 * k, s = (0.018 + 0.01 * k) * S;
+        for (var j = 0; j < n; j++) {
+          var x = (j + r.uniform(0.2, 0.8)) * w / n;
+          wrapX(w, x, function (xx) {
+            for (var t = 0; t <= 12; t++) { var a = PI + t / 12 * PI; dot(wv, xx + s * cos(a), wh / 2 + 0.5 * s * sin(a) + 0.3 * s, max(1.2, 0.09 * s), WHITE, q[2]); }
+          });
+        }
+        P.layer(wv, { scroll: q[1], x: 0, y: yh + q[0] * (h - yh), bob: 0.004 * h, bm: 2, ph: k });
+      });
+      var boat = NP(Math.ceil(0.22 * S), Math.ceil(0.26 * S)), bc = boat.w / 2, bs = 0.09 * S;
+      kawaii(boat, C.polygon([[-1.0, 0.0], [1.0, 0.0], [0.7, 0.42], [-0.7, 0.42]], 0.1), [255, 150, 160], bc, 0.2 * S, bs);
+      kawaii(boat, C.polygon([[0.05, -0.05], [0.05, -1.5], [0.85, -0.12]], 0.06), [255, 255, 250], bc, 0.2 * S, bs);
+      kawaii(boat, C.polygon([[-0.05, -0.05], [-0.05, -1.2], [-0.6, -0.12]], 0.06), [255, 226, 140], bc, 0.2 * S, bs);
+      face(boat, bc, 0.2 * S + 0.18 * bs, 0.25 * bs, true);
+      P.layer(stripOf(P, boat.h, [[boat, 0.6 * w, boat.h / 2]]), { scroll: -1, x: 0, y: yh + 0.08 * (h - yh) - boat.h * 0.55, bob: 0.008 * h, bm: 3 });
+      var lh = NP(Math.ceil(0.24 * S), Math.ceil(0.62 * S)), lc = lh.w / 2, lb = lh.h - 0.02 * S, ls = 0.05 * S;
+      kawaii(lh, C.ellipse(0, 0, 2.2, 0.8), [170, 160, 190], lc, lb, ls);
+      kawaii(lh, C.polygon([[-0.7, 0.0], [0.7, 0.0], [0.45, -6.0], [-0.45, -6.0]], 0.1), function (lx, ly) { return floor(-ly) % 2 ? [255, 110, 130] : [255, 250, 245]; }, lc, lb - 0.4 * ls, ls);
+      kawaii(lh, C.rrect(0, 0, 0.62, 0.45, 0.1), [255, 236, 170], lc, lb - 6.7 * ls, ls);
+      kawaii(lh, C.polygon([[-0.8, 0.0], [0.8, 0.0], [0.0, -0.8]], 0.1), [255, 110, 130], lc, lb - 7.1 * ls, ls);
+      var lx = 0.86 * w, ly = yh + 0.12 * (h - yh);
+      P.layer(lh, { cx: lx, cy: ly - lh.h / 2 + 0.02 * S });
+      var R = 0.9 * S, beam = NP(Math.ceil(2 * R), Math.ceil(0.4 * R)), bcx = beam.w / 2, bcy = beam.h / 2;
+      paint(beam, 0, 0, beam.w, beam.h, function (x, y) {
+        var dx = abs(x - bcx), dy = abs(y - bcy), wdt = 0.012 * R + dx * 0.13;
+        if (dy > wdt) return null;
+        return [255, 246, 200, 0.5 * (1 - dy / wdt) * exp(-dx / (0.6 * R))];
+      });
+      var night = P.dayNight ? Object.assign({ pw: 2 }, NIGHT) : { a: 0.55 };
+      P.glows.push([beam, Object.assign({ cx: lx, cy: ly - 6.7 * ls, spin: 2 }, night)]);
+      P.glows.push([glowPic(0.05 * S, [255, 240, 180], 0.9, 2), Object.assign({ cx: lx, cy: ly - 6.7 * ls }, P.dayNight ? Object.assign({ pw: 1.5 }, NIGHT) : { pa: 0.4, pm: 4 })]);
+    },
+    "Hills with a house": function (P, r) {
+      var w = P.w, h = P.h, S = P.S, top = 0.8 * h;
+      var near = moundPic(P, top, 0.06 * h, 1, [150, 215, 150], [110, 185, 135], 4 * P.sc, r.uniform(0, TAU));
+      var hx = 0.3 * w, hp = housePic(0.08 * S, [255, 236, 220], [255, 140, 160]), hg = housePic(0.08 * S, null, null, true);
+      var hy = near.ridge(hx) - top - hp.h + 0.012 * h, off = Math.ceil(hp.h), land = NP(w, near.h + off), glow = NP(w, near.h + off);
+      drawPicT(land, near, [1, 0, 0, 1, 0, off], 1);
+      wrapX(w, hx, function (xx) { drawPicT(land, hp, [1, 0, 0, 1, xx - hp.w / 2, hy + off], 1); drawPicT(glow, hg, [1, 0, 0, 1, xx - hg.w / 2, hy + off], 1); });
+      for (var i = 0; i < 3; i++) {
+        var fx = (i + 0.5) * w / 3 + 0.1 * w, fl = NP(Math.ceil(0.06 * S), Math.ceil(0.06 * S));
+        stk(P, fl, "flower", fl.w / 2, fl.h / 2, 0.022 * S, 0, 80 + i);
+        wrapX(w, fx, function (xx) { drawPicT(land, fl, [1, 0, 0, 1, xx - fl.w / 2, near.ridge(fx) - top - fl.h / 2 + 0.01 * h + off], 1); });
+      }
+      P.layer(land, { scroll: 2, x: 0, y: top - off });
+      windowGlow(P, glow, { scroll: 2, x: 0, y: top - off });
+    },
+    "Neon grid": function (P) { P.floor([96, 22, 128], [12, 4, 44], [255, 70, 205], [255, 110, 220]); }
+  };
+
+  var FX = {
+    "Falling snow": function (P, r) {
+      var w = P.w, h = P.h, S = P.S;
+      [[0.35, 1, 1.0, 140], [0.55, 2, 1.7, 60]].forEach(function (q) {
+        var sn = NP(w, Math.ceil(q[0] * h * 2));
+        for (var j = 0; j < q[3] * w * sn.h / (S * S); j++) {
+          var x = r.uniform(0, w), y = r.uniform(0, sn.h), s = q[2] * r.uniform(1.5, 3.2) * S / 1080;
+          wrapX(w, x, function (xx) { dot(sn, xx, y, s, WHITE, 0.9); });
+        }
+        P.layer(sn, { vscroll: -q[1], x: 0, y: 0 });
+      });
+    },
+    "Sprinkles": function (P, r) {
+      var w = P.w, h = P.h, S = P.S, sp = NP(w, Math.ceil(0.5 * h)), cols = [[255, 120, 160], [120, 200, 255], [255, 214, 102], [150, 225, 170], [200, 160, 255], WHITE];
+      for (var i = 0; i < trunc(90 * w * sp.h / (S * S)); i++) {
+        var x = r.uniform(0, w), y = r.uniform(0, sp.h), a = r.uniform(0, PI), l = r.uniform(5, 9) * S / 1080, c = r.choice(cols);
+        wrapX(w, x, function (xx) { sp.draw(C.capsule(-l, 0, l, 0, 2.2 * S / 1080), c, 1, xx, y, 1, cos(a), sin(a)); });
+      }
+      P.layer(sp, { vscroll: -1, x: 0, y: 0 });
+    },
+    "Fireflies": function (P, r) {
+      var w = P.w, h = P.h, S = P.S;
+      for (var k = 0; k < 3; k++) {           // three groups that glow up one after another
+        var ff = NP(w, h);
+        for (var i = 0; i < trunc(9 * w * h / (S * S)); i++) {
+          var x = r.uniform(0, w), y = r.uniform(0.3, 0.97) * h, s = r.uniform(2.5, 4.5) * S / 1080, c = r.choice([[255, 240, 150], [255, 220, 120], [210, 255, 170]]);
+          dot(ff, x, y, s * 4, c, 0.18); dot(ff, x, y, s * 2, c, 0.35); dot(ff, x, y, s, [255, 255, 230], 1);
+        }
+        P.layer(ff, { cx: w / 2, cy: h / 2, pa: 1, pm: 2, ph: k * TAU / 3, pw: 1.4, bob: 0.008 * h, bm: 1 });
+      }
+    },
+    "Rising bubbles": function (P, r) {
+      var w = P.w, h = P.h, S = P.S, bub = NP(w, Math.ceil(0.9 * h));
+      for (var i = 0; i < trunc(30 * w * bub.h / (S * S)); i++) {
+        var bx = r.uniform(0, w), by = r.uniform(0, bub.h), bs = r.uniform(4, 11) * S / 1080;
+        wrapX(w, bx, function (xx) {
+          bub.draw(C.ring(0, 0, 1, 0.82), WHITE, 0.6, xx, by, bs, 1, 0);
+          dot(bub, xx - 0.3 * bs, by - 0.3 * bs, 0.25 * bs, WHITE, 0.9);
+        });
+      }
+      P.layer(bub, { vscroll: 1, x: 0, y: 0 });
+    },
+    "Twinkling stars": function (P, r) {
+      P.twinkles(r, trunc(120 * P.w * P.yh / (P.S * P.S)), 0, 0, P.w, P.yh, [WHITE, WHITE, [255, 240, 190], [210, 225, 255]], null, 0.12);
+    },
+    "Light rays": function (P, r) {
+      var w = P.w, h = P.h, rays = NP(w, Math.ceil(0.8 * h));
+      for (var i = 0; i < 4; i++) {
+        var x0 = r.uniform(0.05, 0.95) * w, wd = r.uniform(0.05, 0.1) * w;
+        paint(rays, 0, 0, w, rays.h, (function (x0, wd) { return function (x, y) {
+          var cx = x0 + 0.35 * y, d = abs(x - cx) / (wd * (1 + y / rays.h));
+          return d > 1 ? null : [255, 255, 255, 0.16 * (1 - d) * (1 - y / rays.h)];
+        }; })(x0, wd));
+      }
+      P.layer(rays, { cx: w / 2, cy: rays.h / 2, pa: 0.6, pm: 2, pw: 1.5 });
+    },
+    "Falling petals": function (P, r) {
+      var w = P.w, h = P.h, S = P.S, pt = NP(w, h);
+      for (var i = 0; i < trunc(14 * w * h / (S * S)); i++) {
+        var x = r.uniform(0, w), y = r.uniform(0, h), s = r.uniform(0.012, 0.02) * S, a = r.uniform(-1, 1);
+        wrapX(w, x, function (xx) { stk(P, pt, "blossom", xx, y, s, a, 300 + i); });
+      }
+      P.layer(pt, { vscroll: -1, x: 0, y: 0, sw: 0 });
+    }
+  };
+
+  BUILD["My own mix"] = function (P) {
+    var cfg = P.cfg, seed = cfg.seed || 1;
+    function part(list, key) { var v = cfg[key]; return list.indexOf(v) >= 0 ? v : MIX_DEF[key]; }
+    function run(table, list, key, zone) {
+      var name = part(list, key);
+      if (table[name]) table[name](P, new PyRandom(seed * 389 + 61 + 1000 * zone + list.indexOf(name)));
+    }
+    P.glows = [];
+    P.skyTo = P.h;                            // (a sky part's own sky reaches the bottom: the ground lies over it)
+    run(SKY, C.SCENE_SKY, "scene_sky", 1);
+    run(MID, C.SCENE_MID, "scene_mid", 2);
+    run(GND, C.SCENE_GND, "scene_gnd", 3);
+    if (P.dayNight) nightTint(P, 0.5 * P.h);   // (with Day to night the land gets darker at night; lit windows glow)
+    P.glows.forEach(function (g) { P.layer(g[0], g[1]); });
+    run(FX, C.SCENE_FX, "scene_fx", 4);
+  };
 
   function build(w, h, cfg) {
     var fn = BUILD[C.sceneName(cfg.scene)];

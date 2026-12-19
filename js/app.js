@@ -224,6 +224,8 @@
     ["colours", "Colours", [
       { t: "themes" }, { t: "colours" },
       { t: "slider", k: "smooth", l: "Gradient inside the waves", lo: 0, hi: 100, st: 5, u: "%" },
+      { t: "slider", k: "wave_shade", l: "Light and shade in each wave", lo: 0, hi: 100, st: 5, u: "%" },
+      { t: "note", l: "Gradient inside the waves blends the bands into one smooth gradient (a soft change). Light and shade makes every wave light at its top and deeper below, like a ribbon." },
       { t: "slider", k: "waves", l: "How many waves", lo: 0, hi: 14, st: 1 },
       { t: "slider", k: "wave", l: "How wavy the waves are", lo: 20, hi: 220, st: 10, u: "%" }]],
     ["stickers", "Stickers", [
@@ -232,10 +234,12 @@
       { t: "slider", k: "huge", l: "Big stickers (0 = none)", lo: 0, hi: 200, st: 10, u: "%" },
       { t: "slider", k: "tiny", l: "How many tiny stickers", lo: 0, hi: 200, st: 5, u: "%" },
       { t: "check", k: "faces", l: "Cute faces" },
+      { t: "select", k: "outline", l: "Outline colour", o: C.OUTLINES },
       { t: "kinds" }]],
     ["sheen", "Sheen", [
       { t: "note", l: "Mix them as you like - 0 means off." },
       { t: "slider", k: "holo", l: "Holographic (rainbow foil)", lo: 0, hi: 100, st: 5, u: "%" },
+      { t: "select", k: "foil_on", l: "Foil on", o: C.FOIL_ON },
       { t: "slider", k: "glass", l: "Glass (see-through stickers)", lo: 0, hi: 100, st: 5, u: "%" },
       { t: "slider", k: "shine", l: "Shiny (gloss and glints)", lo: 0, hi: 100, st: 5, u: "%" },
       { t: "slider", k: "chrome", l: "Chrome (metal stickers)", lo: 0, hi: 100, st: 5, u: "%" },
@@ -252,6 +256,11 @@
       { t: "select", k: "scene_cols", l: "Scene colours", o: C.SCENE_COLOURS },
       { t: "select", k: "scene_stk", l: "Stickers with a scene", o: C.SCENE_STICKERS },
       { t: "note", l: "Little worlds like the Snow village, Aquarium and Fairy garden sit at the bottom - inside the glitter jar when it is on." },
+      { t: "head", l: "My own mix (pick \"My own mix\" as the scene)" },
+      { t: "select", k: "scene_sky", l: "Sky (top)", o: C.SCENE_SKY },
+      { t: "select", k: "scene_mid", l: "In the middle", o: C.SCENE_MID },
+      { t: "select", k: "scene_gnd", l: "Ground (bottom)", o: C.SCENE_GND },
+      { t: "select", k: "scene_fx", l: "Extra on top", o: C.SCENE_FX },
       { t: "button", l: "Retro CRT look", set: { scan: 55, split: 45, glitch: 25, grain: 25, vig: 30 } }]],
     ["paper", "Paper", [
       { t: "note", l: "Straight lines like writing paper. They sit between the waves and the stickers." },
