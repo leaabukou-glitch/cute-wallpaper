@@ -355,11 +355,14 @@
         var lg = rg.createLinearGradient(0, 0, W, H);
         ["#ff9ed1", "#ffd98a", "#a8f0c8", "#9ccfff", "#cdaaff", "#ff9ed1"].forEach(function (c, j) { lg.addColorStop(j / 5, c); });
         rg.fillStyle = lg;
+      } else if (["Rainbow", "Glossy", "Holographic", "Dichroic", "Neon glow"].indexOf(rimName) >= 0) {
+        rg.fillStyle = C.edgeFx(rg, rimName, [255, 255, 255], W / 2, H / 2, Math.max(W, H) / 2);
       } else rg.fillStyle = WIN_RIM_RGB[rimName] || "#fff";
       rg.fillRect(0, 0, W, H);
     } else rg.drawImage(sil, 0, 0);
     var base = cv(), bg = base.getContext("2d");
     bg.shadowColor = "rgba(110,50,90,0.28)"; bg.shadowBlur = W * 0.02; bg.shadowOffsetY = W * 0.008;
+    if (rimName === "Neon glow") { bg.shadowColor = "rgba(255,60,200,0.9)"; bg.shadowBlur = W * 0.05; bg.shadowOffsetY = 0; }
     bg.drawImage(rim, 0, 0);
     var frames = src.frames.map(function (f) {
       var c = cv(), g = c.getContext("2d"), fk = Math.max(iw / f.width, ih / f.height), dw = f.width * fk, dh = f.height * fk;
@@ -482,6 +485,7 @@
       { t: "slider", k: "tiny", l: "How many tiny stickers", lo: 0, hi: 200, st: 5, u: "%" },
       { t: "check", k: "faces", l: "Cute faces" },
       { t: "select", k: "outline", l: "Outline colour", o: C.OUTLINES },
+      { t: "select", k: "outline_fx", l: "Outline effect", o: C.OUTLINE_FX },
       { t: "kinds" }]],
     ["sheen", "Sheen", [
       { t: "note", l: "Mix them as you like - 0 means off." },
@@ -522,6 +526,7 @@
       { t: "select", k: "tag_pos", l: "Where", o: C.TAG_POS },
       { t: "slider", k: "tag_size", l: "Tag size", lo: 50, hi: 300, st: 10, u: "%" },
       { t: "slider", k: "tag_y", l: "Move it up or down", lo: -40, hi: 40, st: 1, u: "%" },
+      { t: "select", k: "tag_fx", l: "Border effect", o: C.OUTLINE_FX },
       { t: "select", k: "logo", l: "Logo next to the name", o: C.LOGOS, names: { "My PNG file": "My own picture" } },
       { t: "select", k: "logo_side", l: "Logo side", o: ["Left", "Right"] },
       { t: "logo" },
@@ -553,7 +558,9 @@
       { t: "head", l: "Frame (around the edge)" },
       { t: "select", k: "frame", l: "Style", o: C.FRAMES },
       { t: "select", k: "frame_col", l: "Colour", o: C.DECO_COLOURS },
-      { t: "slider", k: "frame_w", l: "Frame width", lo: 30, hi: 250, st: 10, u: "%" }]],
+      { t: "slider", k: "frame_w", l: "Frame width", lo: 30, hi: 250, st: 10, u: "%" },
+      { t: "check", k: "frame_under", l: "Live wallpaper: the frame under the glitter jar's water" },
+      { t: "note", l: "Trading card puts the name tag's words on its name plate. Game console, Retro TV and Fancy gold make the whole picture their screen." }]],
     ["mine", "Mine", [
       { t: "note", l: "Your own pictures become stickers. A picture with a see-through background (PNG) is cut out along its outline." },
       { t: "mine" },
@@ -856,12 +863,14 @@
       part(lcheck("Holographic shimmer", "water_holo"), true),
       part(lcheck("Colour-changing water (once round the rainbow a loop)", "water_shift"), true),
       part(lcheck("Sparkles in the water", "water_sparkle"), true),
+      part(lcheck("Dichroic shimmer (on the phone it shifts when you tilt it)", "water_dichro"), true),
       choice("Glitter", "glitter", [[0, "Off"], [1, "A little"], [2, "Some"], [3, "Lots"]], true),
       choice("Cute sequins", "sequins", [[0, "Off"], [1, "A few"], [2, "Some"], [3, "Lots"]], true),
       el("h3", { text: "Sequin shapes" }), shapes,
       choice("Trinkets in the water", "trinkets", C.TRINKET_AMOUNTS, true),
       el("h3", { text: "Trinkets" }), trinkets,
       el("h3", { text: "Trinket finishes (mixed)" }), finishes,
+      choice("Trinket outlines", "tr_fx", C.OUTLINE_FX.map(function (n) { return [n, n]; }), true),
       lcheck("My own pictures float in the jar too (from the Mine tab)", "jar_mine", true),
       choice("My pictures in the jar look like", "mine_style", [["charm", "Charms with a white edge"], ["keychain", "Keychains with a ring"]], true),
       choice("Glitter, sequin and trinket colours", "palette", C.JAR_PALETTES.map(function (n) { return [n, n]; }), true),

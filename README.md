@@ -19,6 +19,10 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   village, seabed, fairy garden, seaside, neon grid...) and an extra on top (snow, sprinkles, fireflies, bubbles...)
 - stickers up to 250%, and a few extra-big stickers if you like; outline colour (like the theme, white, pastel rainbow,
   neon, gold ...); the foil over everything, only the stickers or only the background; light and shade in each wave
+- outline effects - rainbow, glossy, holographic, dichroic, neon glow - for the stickers, the name tag, the jar's
+  trinkets and charms and the picture windows
+- new frames: a trading card (with the name tag's words on its name plate), a game console, a retro TV, fancy gold;
+  in the live wallpaper the frame can lie under the glitter jar's water
 - writing-paper lines, patterns and frames, a name tag with a logo, a desk card with encouragements, a mood row and reminders;
   on a phone picture the tag and the card keep clear of the clock and the app dock, and the card steps out of the tag's way
 - your own pictures as stickers (a PNG with a see-through background is cut out along its outline)
@@ -32,7 +36,7 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   dots, fish, butterflies, shells) that flutter down and settle on the bottom - and you can **shake it**: wiggle the mouse
   fast or click the picture, tap it, shake your phone, press the space bar, or let it shake itself once a loop.
   Bubbles: clear, pastel rainbow or in the glitter's colours; round, hearts, stars, little balloons or a mix.
-  Water effects: a holographic shimmer drifting through it, colour-changing water (once round the rainbow a loop) and
+  Water effects: a dichroic shimmer (cyan, magenta, gold - on the phone it shifts as you tilt it), a holographic shimmer drifting through it, colour-changing water (once round the rainbow a loop) and
   sparkles that twinkle in it.
   Layers in the water: seven rainbow layers (or shades of the water's colour) that lie level with the surface; a shake
   swirls them into marbled ribbons, then they float back into stripes.

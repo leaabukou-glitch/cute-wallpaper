@@ -26,7 +26,9 @@
   C.PAPER_COLOURS = ["Auto", "Notebook blue", "Pink", "White", "Dark"];
   C.LOGOS = ["None"].concat(Object.keys(C.LOGO_MAKERS), ["My PNG file"]);
   C.PATTERNS = ["Off", "Polka dots", "Hearts", "Stars", "Stripes", "Checkerboard", "Gingham"];
-  C.FRAMES = ["Off", "Rounded card", "Scalloped", "Stitched", "Pixel", "Hearts", "Taped corners"];
+  var SURPRISE_FRAMES = ["Off", "Rounded card", "Scalloped", "Stitched", "Pixel", "Hearts", "Taped corners"];   // (the desktop app's: Surprise me picks these)
+  C.FRAMES = ["Off", "Rounded card", "Scalloped", "Stitched", "Pixel", "Hearts", "Taped corners", "Trading card", "Game console",
+              "Retro TV", "Fancy gold"];
   C.DECO_COLOURS = ["Auto", "White", "Pink", "Mint", "Blue", "Dark"];
   var DECO_RGB = { "White": [255, 255, 255], "Pink": [255, 150, 190], "Mint": [150, 225, 195], "Blue": [140, 195, 250], "Dark": [60, 40, 90] };
   C.CARD_POS = ["Top right", "Top left", "Bottom right", "Bottom left", "Middle right", "Middle left"];
@@ -41,12 +43,35 @@
     return OUTLINE_RGB[S.outline] || look.rims || null;
   }
   C.FOIL_ON = ["Everything", "Only the stickers", "Only the background"];
+  // outline effects (stickers, the name tag; trinkets and picture windows have their own in the page)
+  C.OUTLINE_FX = ["None", "Rainbow", "Glossy", "Holographic", "Dichroic", "Neon glow"];
+  var NEON_RIMS = [[255, 60, 200], [0, 230, 255], [120, 255, 110], [255, 235, 60], [190, 110, 255]];
+  function rgb255(c) { return [trunc(c[0] * 255), trunc(c[1] * 255), trunc(c[2] * 255)]; }
+  // a border's colour as a function of the place: (cx, cy) its middle, size about its radius, ph (0 to 1) a shift
+  function fxFill(fx, base, cx, cy, size, ph) {
+    var TAU = 2 * Math.PI;
+    if (fx === "Rainbow") return function (x, y) { return rgb255(C.hsvToRgb(((Math.atan2(y - cy, x - cx) / TAU + ph) % 1 + 1) % 1, 0.62, 1)); };
+    if (fx === "Holographic") return function (x, y) {
+      var a = Math.atan2(y - cy, x - cx), d = ((x - cx) + (y - cy)) / size, q = Math.sin(d * 9 + a * 3);
+      return mix(rgb255(C.hsvToRgb(((a / TAU * 2 + d * 0.35 + ph) % 1 + 1) % 1, 0.32, 1)), WHITE, 0.3 * q * q);
+    };
+    if (fx === "Dichroic") return function (x, y) {   // like dichroic glass: cyan, magenta and gold shifting
+      var a = Math.atan2(y - cy, x - cx), d = ((x - cx) - (y - cy)) / size, t = 0.5 + 0.5 * Math.sin(2 * a + d * 3 + ph * TAU);
+      return mix(t < 0.5 ? mix([40, 210, 255], [255, 60, 210], t * 2) : mix([255, 60, 210], [255, 205, 50], (t - 0.5) * 2), WHITE, 0.12);
+    };
+    if (fx === "Glossy") return function (x, y) {      // light at the top, a little deeper below, a bright streak
+      var t = Math.max(0, Math.min(1, (y - cy) / size * 0.5 + 0.5)), b = mix(mix(base, WHITE, 0.55), mix(base, [150, 130, 190], 0.32), t);
+      return ((x - cx) + (y - cy)) / size < -0.85 ? mix(b, WHITE, 0.7) : b;
+    };
+    if (fx === "Neon glow") return mix(base, WHITE, 0.5);
+    return base;
+  }
   // picture windows: cut-outs (a cloud, a heart, a rainbow ...) that show your own picture or GIF. The page makes each
   // window's picture (CW.IMAGES["win1"] ...: the shape with its edge and the picture inside); here they get their place,
   // keep the stickers away and go into the still picture (the live wallpaper plays them: live.js, the Android app)
   C.WIN_SHAPES = ["Off", "Cloud", "Heart", "Star", "Circle", "Rounded square", "Arch", "Rainbow", "Flower"];
   C.WIN_POS = ["Top left", "Top centre", "Top right", "Middle left", "Middle centre", "Middle right", "Bottom left", "Bottom centre", "Bottom right"];
-  C.WIN_RIMS = ["White", "Pink", "Gold", "Lilac", "Mint", "Pastel rainbow", "No edge"];
+  C.WIN_RIMS = ["White", "Pink", "Gold", "Lilac", "Mint", "Pastel rainbow", "Rainbow", "Glossy", "Holographic", "Dichroic", "Neon glow", "No edge"];
   function windowLayout(cfg) {
     var out = [], w = cfg.w, h = cfg.h, tall = h >= 1.6 * w;
     (cfg.windows || []).forEach(function (q) {
@@ -78,7 +103,7 @@
   C.DEFAULTS = {
     base: "pink", cols: null, seed: 1, res: "This screen", kinds: null, zones: [],
     smooth: 0, wave_shade: 0, waves: 8, wave: 100, size: 100, big: 100, tiny: 100, huge: 0, faces: true,
-    outline: "Like the theme", foil_on: "Everything",
+    outline: "Like the theme", foil_on: "Everything", outline_fx: "None", tag_fx: "None", frame_under: false,
     w1_shape: "Off", w1_pic: "", w1_pos: "Middle centre", w1_size: 50, w1_rim: "White",
     w2_shape: "Off", w2_pic: "", w2_pos: "Top right", w2_size: 35, w2_rim: "White",
     w3_shape: "Off", w3_pic: "", w3_pos: "Bottom left", w3_size: 35, w3_rim: "White", win_float: true, win_calm: true,
@@ -267,6 +292,7 @@
     return L;
   }
   function tagLayout(cfg) {
+    if (cfg.frame === "Trading card") return null;   // (the name is on the card's name plate)
     var text = (cfg.tag || "").trim(), tc = text ? textCells(text) : [[], 0, 0], hasLogo = logoWanted(cfg);
     if (tc[1] <= 0 && !hasLogo) return null;
     var cell = Math.max(2.0, 4.0 * (cfg.tag_size === undefined ? 1.0 : cfg.tag_size) * Math.min(cfg.w / 1920.0, cfg.h / 1080.0)), L;
@@ -289,7 +315,12 @@
     var pill = capsule(x0 + hh, yc, Math.max(x1 - hh, x0 + hh + 0.5), yc, hh);
     var border = (cfg.acc.filter(function (c) { return Math.min(c[0], c[1], c[2]) < 225; })[0]) || [255, 160, 200];
     pic.draw(pill, [110, 50, 90], 0.18, 0, 0, 1.0, 1.0, 0.0, 0.0, 3 * k, 6 * k);
-    pic.draw(pill, border, 1.0, 0, 0, 1.0, 1.0, 0.0, 0.5 * cell);
+    var tfx = cfg.tag_fx && cfg.tag_fx !== "None" ? cfg.tag_fx : "";
+    if (tfx === "Neon glow") {
+      pic.draw(pill, border, 0.12, 0, 0, 1.0, 1.0, 0.0, 0.5 * cell + 12 * k);
+      pic.draw(pill, border, 0.24, 0, 0, 1.0, 1.0, 0.0, 0.5 * cell + 5 * k);
+    }
+    pic.draw(pill, tfx ? fxFill(tfx, border, (x0 + x1) / 2, yc, (x1 - x0) / 2, 0.1) : border, 1.0, 0, 0, 1.0, 1.0, 0.0, 0.5 * cell);
     pic.draw(pill, WHITE, 0.97, 0, 0, 1.0, 1.0, 0.0);
     var colours = [INK, [255, 100, 150], [255, 190, 60]];
     L.cells.forEach(function (q) {
@@ -811,8 +842,9 @@
     });
     return [xs0, xs1, ys0, ys1];
   }
-  function drawStickerPro(pic, parts, cx, cy, s, ang, halo, k, glass, shine, rim) {
+  function drawStickerPro(pic, parts, cx, cy, s, ang, halo, k, glass, shine, rim, fx, ph) {
     rim = rim || WHITE;
+    fx = fx && fx !== "None" ? fx : "";
     var ca = Math.cos(ang), sa = Math.sin(ang), bodies = [], i;
     for (i = 0; i < parts.length; i++) if (parts[i][3]) bodies.push(parts[i][0]);
     var box = null, bb, ucx, ucy;
@@ -840,13 +872,23 @@
         for (y = y0; y < y1; y++) pic.own.fill(0, y * W + x0, y * W + x1);
       }
       pic.cur = 0;
-      if (C.sameCol(rim, WHITE)) pic.draw(union, [110, 50, 90], 0.16, cx, cy, s, ca, sa, halo + 3 * k, 3 * k, 6 * k);   // soft shadow
+      if (fx === "Neon glow") {                // a fluorescent light all round it
+        var nc = C.sameCol(rim, WHITE) ? NEON_RIMS[trunc((ph || 0) * NEON_RIMS.length) % NEON_RIMS.length] : rim;
+        pic.draw(union, nc, 0.09, cx, cy, s, ca, sa, halo + 18 * k);
+        pic.draw(union, nc, 0.16, cx, cy, s, ca, sa, halo + 10 * k);
+        pic.draw(union, nc, 0.32, cx, cy, s, ca, sa, halo + 4 * k);
+        pic.cur = 3;
+        pic.draw(union, mix(nc, WHITE, 0.45), 0.97, cx, cy, s, ca, sa, halo);
+      } else if (fx) {                         // rainbow, glossy, holographic or dichroic border
+        if (C.sameCol(rim, WHITE)) pic.draw(union, [110, 50, 90], 0.16, cx, cy, s, ca, sa, halo + 3 * k, 3 * k, 6 * k);
+        pic.cur = 3;
+        pic.draw(union, fxFill(fx, rim, ucx, ucy, ur, ph || 0), 0.97, cx, cy, s, ca, sa, halo);
+      } else if (C.sameCol(rim, WHITE)) pic.draw(union, [110, 50, 90], 0.16, cx, cy, s, ca, sa, halo + 3 * k, 3 * k, 6 * k);   // soft shadow
       else {                                                                                                      // neon glow around the border
         pic.draw(union, rim, 0.13, cx, cy, s, ca, sa, halo + 10 * k);
         pic.draw(union, rim, 0.2, cx, cy, s, ca, sa, halo + 5 * k);
       }
-      pic.cur = 3;
-      pic.draw(union, rim, 0.95, cx, cy, s, ca, sa, halo);                                                        // border (white, or neon)
+      if (!fx) { pic.cur = 3; pic.draw(union, rim, 0.95, cx, cy, s, ca, sa, halo); }                            // border (white, or neon)
     }
     for (i = 0; i < parts.length; i++) {
       pic.cur = parts[i][3] ? 1 : 2;
@@ -961,9 +1003,120 @@
     pic.draw(shape, [110, 50, 90], 0.12, x, y, 1.0, 1.0, 0.0, 0.0, 2.0 * ks, 3.0 * ks);
     pic.draw(shape, fill, 0.9, x, y, 1.0, 1.0, 0.0);
   }
+  // ---- the new frames: a band round a rounded window, drawn with shapes made from distances
+  function sdBox(x, y, cx, cy, hw, hh, r) {
+    var qx = abs(x - cx) - (hw - r), qy = abs(y - cy) - (hh - r);
+    return hyp(Math.max(qx, 0.0), Math.max(qy, 0.0)) + Math.min(Math.max(qx, qy), 0.0) - r;
+  }
+  function Win(pic, l, t, r, b, rad) { return { cx: (l + pic.w - r) / 2, cy: (t + pic.h - b) / 2, hw: (pic.w - r - l) / 2, hh: (pic.h - b - t) / 2, r: rad }; }
+  function whole(pic, sd) { return [sd, [pic.w / 2, pic.h / 2, hyp(pic.w, pic.h) / 2 + 4]]; }
+  function bandAround(pic, W, fill, a) {     // everything outside the window W
+    var w = pic.w, h = pic.h;
+    pic.draw(whole(pic, function (x, y) { return Math.max(sdBox(x, y, w / 2, h / 2, w / 2 + 6, h / 2 + 6, 0), -sdBox(x, y, W.cx, W.cy, W.hw, W.hh, W.r)); }),
+             fill, a === undefined ? 1.0 : a, 0, 0, 1.0, 1.0, 0.0);
+  }
+  function ringAround(pic, W, out, inn, fill, a) {   // a ring from inn inside the window's edge to out outside it
+    pic.draw(whole(pic, function (x, y) { var d = sdBox(x, y, W.cx, W.cy, W.hw, W.hh, W.r); return Math.max(d - out, inn - d); }),
+             fill, a === undefined ? 1.0 : a, 0, 0, 1.0, 1.0, 0.0);
+  }
+  function plateText(pic, text, x0, y0, x1, y1, col) {   // a name in the pixel font, centred in a box
+    var tc = textCells(text);
+    if (tc[1] <= 0) return;
+    var cell = Math.min((y1 - y0) * 0.55 / tc[2], (x1 - x0) * 0.92 / tc[1]), tx = (x0 + x1) / 2 - tc[1] * cell / 2, ty = (y0 + y1) / 2 - tc[2] * cell / 2;
+    tc[0].forEach(function (q) { pic.draw(PIXEL, q[2] ? [255, 150, 190] : col, 1.0, tx + (q[0] + 0.5) * cell, ty + (q[1] + 0.5) * cell, cell, 1.0, 0.0); });
+  }
+  function newFrame(pic, cfg, k, style, t, col) {
+    var w = pic.w, h = pic.h, i, W, x, y;
+    var dark = [36, 30, 48];
+    if (style === "Trading card") {          // like a collectible card: a foil border, a fine line, a name plate, a tab, an emblem
+      var b1 = t * 1.05, auto = cfg.frame_col === "Auto";
+      W = Win(pic, b1, b1, b1, b1, t * 0.35);
+      bandAround(pic, W, function (x, y) {
+        var v = 0.5 + 0.5 * Math.sin((x + y) / (0.05 * w));
+        if (!auto) return mix(mix(col, [90, 70, 110], 0.18), mix(col, WHITE, 0.5), v);
+        return mix(mix([190, 196, 216], [252, 252, 255], v), rgb255(C.hsvToRgb((((x - y) / (0.8 * w)) % 1 + 1) % 1, 0.25, 1)), 0.4);
+      });
+      ringAround(pic, W, Math.max(1.5, t * 0.16), 0, dark);
+      var tw = t * 0.9, ty0 = b1 + 0.07 * h, ty1 = b1 + 0.33 * h, tcx = w - b1 - tw * 0.05;
+      pic.draw(C.rrect(tcx, (ty0 + ty1) / 2, tw / 2, (ty1 - ty0) / 2, tw * 0.15), WHITE, 1.0, 0, 0, 1.0, 1.0, 0.0, Math.max(1, t * 0.06));
+      pic.draw(C.rrect(tcx, (ty0 + ty1) / 2, tw / 2, (ty1 - ty0) / 2, tw * 0.15), dark, 1.0, 0, 0, 1.0, 1.0, 0.0);
+      for (i = 0; i < 3; i++) pic.draw(star(0, 0, 1.0, 5, 0.5, 0.1), WHITE, 0.9, tcx, ty0 + (ty1 - ty0) * (0.25 + 0.25 * i), tw * 0.22, 1.0, 0.0);
+      var ph = t * 1.5, px0 = b1 + t * 0.6, px1 = w * 0.74, pyc = h - b1 - t * 0.1;
+      var plate = C.polygon([[px0, pyc - ph / 2], [px1, pyc - ph / 2], [px1 - ph * 0.45, pyc + ph / 2], [px0, pyc + ph / 2]], t * 0.08);
+      pic.draw(plate, WHITE, 1.0, 0, 0, 1.0, 1.0, 0.0, Math.max(1.5, t * 0.1));
+      pic.draw(plate, dark, 1.0, 0, 0, 1.0, 1.0, 0.0);
+      plateText(pic, (cfg.tag || "").trim(), px0 + t * 0.3, pyc - ph / 2, px1 - ph * 0.6, pyc + ph / 2, WHITE);
+      var ex = w - b1 - t * 1.6, ey = h - b1 - t * 0.3, er = t * 1.25;
+      pic.draw(DOT, WHITE, 1.0, ex, ey, er + Math.max(1.5, t * 0.1), 1.0, 0.0);
+      pic.draw(DOT, dark, 1.0, ex, ey, er, 1.0, 0.0);
+      pic.draw(DOT, [228, 230, 240], 1.0, ex, ey, er * 0.78, 1.0, 0.0);
+      pic.draw(C.heart(0, 0, 1.0), dark, 1.0, ex, ey, er * 0.36, 1.0, 0.0);
+      for (i = 0; i < 4; i++) pic.draw(DOT, dark, 1.0, ex + er * 0.55 * Math.cos(i * Math.PI / 2 + 0.785), ey + er * 0.55 * Math.sin(i * Math.PI / 2 + 0.785), er * 0.1, 1.0, 0.0);
+    } else if (style === "Game console") {   // a handheld game console: the picture is its screen
+      var body = auto2(cfg, col, [205, 185, 245]), side = t * 1.25, top = t * 1.45, bot = Math.min(0.24 * h, t * 5.2);
+      W = Win(pic, side, top, side, bot, t * 0.5);
+      bandAround(pic, W, function (x, y) { return mix(mix(body, WHITE, 0.28), mix(body, [80, 60, 110], 0.14), y / h); });
+      ringAround(pic, W, t * 0.45, 0, [74, 66, 98]);
+      pic.draw(DOT, [255, 90, 150], 1.0, side * 0.55, top + t * 1.1, t * 0.16, 1.0, 0.0);
+      pic.draw(DOT, [255, 200, 225], 0.8, side * 0.55 - t * 0.04, top + t * 1.06, t * 0.06, 1.0, 0.0);
+      var cy = h - bot * 0.5, ds = Math.min(bot * 0.34, 0.085 * w), dx = w * 0.22, pad = [74, 64, 98];
+      [[1, 0], [0, 1]].forEach(function (q) {
+        var sh = q[0] ? C.rrect(0, 0, ds, ds * 0.34, ds * 0.12) : C.rrect(0, 0, ds * 0.34, ds, ds * 0.12);
+        pic.draw(sh, [110, 50, 90], 0.18, dx, cy, 1.0, 1.0, 0.0, 0, 0, ds * 0.12);
+        pic.draw(sh, pad, 1.0, dx, cy, 1.0, 1.0, 0.0);
+      });
+      [[0.74, 0.28], [0.87, -0.28]].forEach(function (q) {
+        var bx = w * q[0], by = cy + ds * q[1];
+        pic.draw(DOT, [110, 50, 90], 0.18, bx, by + ds * 0.1, ds * 0.44, 1.0, 0.0);
+        pic.draw(DOT, [200, 60, 120], 1.0, bx, by, ds * 0.42, 1.0, 0.0);
+        pic.draw(DOT, [255, 120, 175], 1.0, bx - ds * 0.04, by - ds * 0.04, ds * 0.36, 1.0, 0.0);
+        pic.draw(DOT, WHITE, 0.55, bx - ds * 0.14, by - ds * 0.15, ds * 0.1, 1.0, 0.0);
+      });
+      [0.43, 0.57].forEach(function (fx) { pic.draw(capsule(-ds * 0.32, 0, ds * 0.32, 0, ds * 0.09), pad, 1.0, w * fx, cy + ds * 0.95, 1.0, Math.cos(-0.45), Math.sin(-0.45)); });
+      for (i = 0; i < 4; i++) pic.draw(capsule(-ds * 0.3, 0, ds * 0.3, 0, ds * 0.05), mix(body, [70, 50, 100], 0.45), 1.0, w * 0.86 + i * ds * 0.22, h - bot * 0.12 - ds * 0.05, 1.0, Math.cos(-1.0), Math.sin(-1.0));
+    } else if (style === "Retro TV") {       // an old TV: a round-cornered screen, a speaker and two knobs below
+      var tv = auto2(cfg, col, [255, 190, 210]), s2 = t * 1.5, botT = Math.min(0.2 * h, t * 3.6);
+      W = Win(pic, s2, s2, s2, botT, t * 1.9);
+      bandAround(pic, W, function (x, y) { return mix(mix(tv, WHITE, 0.2), mix(tv, [90, 60, 100], 0.12), 0.5 + 0.5 * Math.sin(y / (0.012 * h) + x / (0.3 * w))); });
+      for (i = 1; i <= 6; i++) ringAround(pic, W, 0, -i * t * 0.12, [20, 10, 30], 0.045);   // the screen's soft dark edge
+      ringAround(pic, W, t * 0.35, 0, [62, 48, 74]);
+      var ky = h - botT * 0.5, kr = Math.min(botT * 0.26, 0.07 * w);
+      [0.72, 0.86].forEach(function (fx, j) {
+        var kx = w * fx, a = j ? 0.9 : -0.6;
+        pic.draw(DOT, [110, 50, 90], 0.2, kx, ky + kr * 0.12, kr * 1.05, 1.0, 0.0);
+        pic.draw(DOT, [70, 56, 84], 1.0, kx, ky, kr, 1.0, 0.0);
+        pic.draw(DOT, mix(tv, WHITE, 0.55), 1.0, kx, ky, kr * 0.8, 1.0, 0.0);
+        pic.draw(capsule(0, 0, 0, -kr * 0.62, kr * 0.09), [70, 56, 84], 1.0, kx, ky, 1.0, Math.cos(a), Math.sin(a));
+      });
+      for (y = 0; y < 3; y++) for (x = 0; x < 9; x++) pic.draw(DOT, [70, 50, 84], 0.55, s2 + t * 0.9 + x * (w * 0.4 / 9), ky + (y - 1) * kr * 0.55, kr * 0.11, 1.0, 0.0);
+    } else if (style === "Fancy gold") {     // an ornate gold frame: ridges, a row of pearls, hearts in the corners
+      var g1 = t * 1.35;
+      W = Win(pic, g1, g1, g1, g1, t * 0.6);
+      bandAround(pic, W, function (x, y) {
+        var d = sdBox(x, y, W.cx, W.cy, W.hw, W.hh, W.r), rg = 0.5 + 0.5 * Math.cos(d / g1 * Math.PI * 3.2), sh = 0.5 + 0.5 * Math.sin((x - y) / (0.08 * w));
+        return mix(mix([176, 124, 40], [255, 226, 135], rg), [255, 245, 200], 0.18 * sh);
+      });
+      ringAround(pic, W, Math.max(1.5, t * 0.12), 0, [130, 86, 26]);
+      var pr = Math.max(1.5, t * 0.11), gap = t * 0.62, off = g1 * 0.5;
+      for (x = g1 + gap; x < w - g1 - gap / 2; x += gap) { pic.draw(DOT, [255, 250, 238], 1.0, x, off, pr, 1.0, 0.0); pic.draw(DOT, [255, 250, 238], 1.0, x, h - off, pr, 1.0, 0.0); }
+      for (y = g1 + gap; y < h - g1 - gap / 2; y += gap) { pic.draw(DOT, [255, 250, 238], 1.0, off, y, pr, 1.0, 0.0); pic.draw(DOT, [255, 250, 238], 1.0, w - off, y, pr, 1.0, 0.0); }
+      [[g1 * 0.5, g1 * 0.5], [w - g1 * 0.5, g1 * 0.5], [g1 * 0.5, h - g1 * 0.5], [w - g1 * 0.5, h - g1 * 0.5], [w / 2, g1 * 0.5]].forEach(function (q, j) {
+        var hs = t * (j === 4 ? 1.05 : 0.8);
+        pic.draw(C.heart(0, 0, 1.0), [130, 86, 26], 1.0, q[0], q[1], hs * 1.18, 1.0, 0.0);
+        pic.draw(C.heart(0, 0, 1.0), [255, 214, 110], 1.0, q[0], q[1], hs, 1.0, 0.0);
+        pic.draw(DOT, [255, 246, 210], 0.8, q[0] - hs * 0.32, q[1] - hs * 0.3, hs * 0.16, 1.0, 0.0);
+      });
+    }
+  }
+  function auto2(cfg, col, fallback) { return cfg.frame_col === "Auto" ? mix(col, fallback, 0.5) : col; }
   function drawFrame(pic, cfg, k) {
     var style = cfg.frame || "Off";
     if (style === "Off") return;
+    if (["Trading card", "Game console", "Retro TV", "Fancy gold"].indexOf(style) >= 0) {
+      pic.track = false;
+      newFrame(pic, cfg, k, style, frameThickness(cfg) * k, decoColour(cfg, cfg.frame_col, "frame"));
+      return;
+    }
     var w = pic.w, h = pic.h, t = frameThickness(cfg) * k, col = decoColour(cfg, cfg.frame_col, "frame"), light = mix(col, WHITE, 0.55);
     var i, n, x, y;
     pic.track = false;
@@ -1320,7 +1473,8 @@
       scene_sky: S.scene_sky, scene_mid: S.scene_mid, scene_gnd: S.scene_gnd, scene_fx: S.scene_fx,
       bigs: bigs, smalls: smalls,
       pattern: pick(S.pattern, C.PATTERNS, "Off"), pattern_col: S.pattern_col, pattern_size: pc("pattern_size"), pattern_str: pc("pattern_str"),
-      frame: pick(S.frame, C.FRAMES, "Off"), frame_col: S.frame_col, frame_w: pc("frame_w"),
+      frame: pick(S.frame, C.FRAMES, "Off"), frame_col: S.frame_col, frame_w: pc("frame_w"), frame_under: !!S.frame_under,
+      outline_fx: S.outline_fx, tag_fx: S.tag_fx,
       card: !!S.card, card_pos: pick(S.card_pos, C.CARD_POS, "Top right"), card_style: pick(S.card_style, C.CARD_STYLES, "Yellow note"),
       card_size: pc("card_size"), card_tilt: parseFloat(S.card_tilt), card_tape: !!S.card_tape, card_y: pc("card_y") || 0, phone_safe: S.phone_safe !== false,
       card_msg: S.card_msg, card_own: S.card_own || "", show_msg: !!S.show_msg, show_mood: !!S.show_mood, show_rem: !!S.show_rem,
@@ -1356,7 +1510,7 @@
       sr.faces = cfg.faces;
       var rim = rims ? new PyRandom(seed * 911 + idx).choice(rims) : WHITE, halo = Math.max(3.0, 0.07 * s) * k;
       var parts = maker(sr, cfg.acc);
-      drawStickerPro(pic, parts, x * k, y * k, s * k, ang, halo, k, glass, big ? shine : 0.0, rim);
+      drawStickerPro(pic, parts, x * k, y * k, s * k, ang, halo, k, glass, big ? shine : 0.0, rim, cfg.outline_fx, (idx * 0.618034) % 1);
       if (chrome > 0 && !maker.mine) {
         var box = stickerBox(pic, parts, x * k, y * k, s * k, ang, halo, k);
         if (box) chromeSticker(pic, box, Math.min(1.0, chrome), (idx % 7) * 0.9);
@@ -1419,7 +1573,7 @@
     var pic = new C.Pic(size, size, true), rims = cfg.rims;
     var rim = rims ? new PyRandom(seed * 911 + idx).choice(rims) : WHITE;
     pic.track = cfg.glass > 0 || cfg.chrome > 0;
-    drawStickerPro(pic, parts, x - ox, y - oy, s, ang, halo, k, 0.0, big ? cfg.shine : 0.0, rim);
+    drawStickerPro(pic, parts, x - ox, y - oy, s, ang, halo, k, 0.0, big ? cfg.shine : 0.0, rim, cfg.outline_fx, (idx * 0.618034) % 1);
     if (cfg.chrome > 0 && !maker.mine) {      // the metal shine is measured on the part inside the picture, like the still picture
       var box = stickerBox({ w: cfg.w, h: cfg.h }, parts, x, y, s, ang, halo, k);
       if (box) chromeSticker(pic, [box[0] - ox, box[1] - ox, box[2] - oy, box[3] - oy], Math.min(1.0, cfg.chrome), (idx % 7) * 0.9);
@@ -1494,7 +1648,9 @@
     out.twinkles = glintSpecs(cfg).map(function (g) { return twinkle(g[0], g[1], g[2], function (p, x, y) { drawGlint(p, g, x, y, g[2]); }); })
       .concat(gl.stars.map(function (q) { return twinkle(q[0], q[1], q[2], function (p, x, y) { drawGlitterStar(p, q, 1.0, x, y, q[2]); }); }));
     var topL = layer(cfg);                    // frame, name tag and desk card
-    drawFrame(topL, cfg, 1.0);
+    if (!cfg.frame_under) drawFrame(topL, cfg, 1.0);
+    out.frameL = null;
+    if (cfg.frame_under && cfg.frame !== "Off") { var fl = layer(cfg); drawFrame(fl, cfg, 1.0); out.frameL = crop(fl); }   // (under the water)
     drawTag(topL, cfg, 1.0);
     drawCard(topL, cfg, 1.0);
     out.top = crop(topL);
@@ -1560,7 +1716,7 @@
     S.grain = r.choice([0, 0, 20, 35]); S.vig = r.choice([0, 20, 35]); S.horizon = r.random() < 0.15;
     S.paper = r.choice(papers); S.paper_col = "Auto";
     S.pattern = r.choice(["Off", "Off", "Off", "Off", "Off"].concat(C.PATTERNS.slice(1))); S.pattern_col = "Auto";
-    S.frame = r.choice(["Off", "Off", "Off", "Off", "Off", "Off"].concat(C.FRAMES.slice(1))); S.frame_col = "Auto";
+    S.frame = r.choice(["Off", "Off", "Off", "Off", "Off", "Off"].concat(SURPRISE_FRAMES.slice(1))); S.frame_col = "Auto";
     return S;
   }
   // What Calm and Balanced may pick. [lo, hi, step] = a number from lo to hi, a list = one of these.
@@ -1585,7 +1741,7 @@
       scan: { any: [0, 0, 0, 0, 0, 0, 0, 30] }, split: { any: [0, 0, 0, 0, 0, 0, 0, 20] }, glitch: { any: [0, 0, 0, 0, 0, 0, 0, 0, 0, 20] }, horizon: 0.07,
       extras: [0, 1, 1, 2],
       patterns: C.PATTERNS.slice(1), pattern_str: [20, 40, 5], pattern_size: [80, 160, 10],
-      frames: C.FRAMES.slice(1), frame_w: [60, 110, 10],
+      frames: SURPRISE_FRAMES.slice(1), frame_w: [60, 110, 10],
       papers: C.PAPER_STYLES.slice(1), paper_str: [25, 40, 5], paper_thick: [80, 120, 10]
     }
   };

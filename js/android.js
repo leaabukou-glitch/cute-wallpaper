@@ -77,7 +77,7 @@
         waves: L.waves.map(function (wv) {
           return { y0: wv.y0, amp: wv.amp, wl: wv.wl, phs: wv.phs, drop: wv.drop, main: file(wv.mainStrip), light: file(wv.lightStrip) };
         }),
-        under: layer("under"), sheen: layer("sheen"), top: layer("top"), screen: layer("screen"),
+        under: layer("under"), sheen: layer("sheen"), top: layer("top"), screen: layer("screen"), frameL: layer("frameL"),
         sprites: L.sprites.map(function (sp) {
           var o = pick(sp, ["x", "y", "cx", "cy", "s", "big", "move", "m", "m2", "ph", "ph2", "dir", "blinks", "glint"]);
           o.img = small(sp.img); o.blink = small(sp.blinkImg);
@@ -125,7 +125,8 @@
             return o;
           }),
           bubbles: J.bubbles, bubble: small(sh.bubble), bubbleImgs: (J.bubbleImgs || []).map(function (c) { return small(c); }),
-          sparks: J.sparks || [], bubbleScale: J.bubbleScale || 1, holoTile: opts.water_holo && sh.holoTile ? file(sh.holoTile) : null, caustic: file(sh.caustic), bokehUnit: C.BOKEH_UNIT
+          sparks: J.sparks || [], bubbleScale: J.bubbleScale || 1, holoTile: opts.water_holo && sh.holoTile ? file(sh.holoTile) : null,
+          dichroTile: opts.water_dichro && sh.dichroTile ? file(sh.dichroTile) : null, caustic: file(sh.caustic), bokehUnit: C.BOKEH_UNIT
         } : null
       };
       var made = S.make();

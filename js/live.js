@@ -70,7 +70,7 @@
       return { y0: wv.y0, amp: wv.amp, wl: wv.wl, phs: wv.phs, drop: wv.drop, mainStrip: s1, lightStrip: s2,
                main: self.ctx.createPattern(s1, "repeat-x"), light: self.ctx.createPattern(s2, "repeat-x") };
     });
-    ["under", "sheen", "top", "screen"].forEach(function (k) { self[k] = D[k] ? { x: D[k].x, y: D[k].y, c: canvasFor(D[k]) } : null; });
+    ["under", "sheen", "top", "screen", "frameL"].forEach(function (k) { self[k] = D[k] ? { x: D[k].x, y: D[k].y, c: canvasFor(D[k]) } : null; });
     var SC = D.scene;                         // a big scene (scenes.js): still sky and front, moving pictures, stars, grid
     this.scenePlan = SC ? {
       back: SC.back ? { x: SC.back.x, y: SC.back.y, c: canvasFor(SC.back) } : null,
@@ -220,6 +220,7 @@
     this.drawSprites(g, u, t, Lv, S, ox, oy);
     g.setTransform(S, 0, 0, S, ox, oy);
     this.drawTwinkles(g, u, Lv, S, ox, oy);
+    if (this.frameL) { g.setTransform(S, 0, 0, S, ox, oy); g.drawImage(this.frameL.c, this.frameL.x, this.frameL.y); }   // (the frame, under the jar's water)
     if (jar && o.jar) { jar.drawWater(g, t, S, ox, oy); jar.drawFront(g, t, S, ox, oy); }
     g.setTransform(S, 0, 0, S, ox, oy);
     if (o.sweep && !still) this.drawSweep(g, u, w, h);

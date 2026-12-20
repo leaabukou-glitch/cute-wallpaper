@@ -38,7 +38,8 @@
                      settle: "sink", autoshake: true, dof: 0, layers: 0,
                      trinkets: 0, tkinds: (C.TRINKETS || []).map(function (q) { return q[0]; }).join(","), jar_mine: false,
                      tfinish: "normal,clear,shiny,holo,glitter,pearl", mine_style: "charm", bubble_col: "clear",
-                     bubble_shape: "round", water_holo: false, water_shift: false, water_sparkle: false, light_col: "palette" };
+                     bubble_shape: "round", water_holo: false, water_shift: false, water_sparkle: false, light_col: "palette",
+                     tr_fx: "None", water_dichro: false };
   C.LIGHT_COLOURS = [["palette", "Like the glitter"], ["rainbow", "Pastel rainbow (mixed)"], ["holo", "Holographic"]];
   var LIGHT_RAINBOW = [[255, 170, 215], [255, 200, 150], [255, 236, 140], [160, 240, 200], [150, 205, 255], [200, 170, 255]];
   C.BUBBLE_SHAPES = [["round", "Round"], ["heart", "Hearts"], ["star", "Stars"], ["balloon", "Little balloons"], ["mixed", "A mix of all"]];
@@ -194,7 +195,7 @@
   // trinkets are drawn three times as fine as sequins; TUNIT = how many of their picture's pixels make one "size"
   var TR = 3, TUNIT = SP * TR;
   var mineCv = {}, mineSil = {};
-  function minePicture(g, id, style) {       // your own picture as a little charm with a white edge (or a keychain)
+  function minePicture(g, id, style, fx) {       // your own picture as a little charm with a white edge (or a keychain)
     var im = C.IMAGES && C.IMAGES[id];
     if (!im) return;
     var c = mineCv[id], s = mineSil[id];
@@ -207,11 +208,17 @@
     }
     var key = style === "keychain", room = key ? 1.38 : 1.8, k = room / max(im.w, im.h), pw = im.w * k, ph = im.h * k, e = 0.065;
     var cy = key ? 0.98 - ph / 2 : 0;          // a keychain: the picture hangs under a ring and a little chain
-    if (key) C.drawKeyring(g, cy - ph / 2 - 0.02);
+    fx = fx && fx !== "None" ? fx : "";
     g.save();
-    g.shadowColor = "rgba(90,60,110,0.3)"; g.shadowBlur = 3;
+    g.shadowColor = fx === "Neon glow" ? css(C.neonOf(WHITE)) : "rgba(90,60,110,0.3)"; g.shadowBlur = fx === "Neon glow" ? 16 : 3;
     for (var a = 0; a < 12; a++) g.drawImage(s, -pw / 2 + e * cos(a * TAU / 12), cy - ph / 2 + e * sin(a * TAU / 12), pw, ph);
     g.restore();
+    if (fx) {                                 // the edge in the chosen effect (only the edge is drawn so far)
+      g.save(); g.globalCompositeOperation = "source-atop";
+      g.fillStyle = C.edgeFx(g, fx, WHITE, 0, cy, max(pw, ph) / 2); g.fillRect(-1.6, -1.6, 3.2, 3.2);
+      g.restore();
+    }
+    if (key) C.drawKeyring(g, cy - ph / 2 - 0.02);
     g.drawImage(c, -pw / 2, cy - ph / 2, pw, ph);
   }
   C.TRINKET_FINISHES = [["normal", "Normal"], ["clear", "Clear"], ["shiny", "Shiny"], ["holo", "Holo"], ["glitter", "Glitter"], ["pearl", "Pearl"]];
@@ -255,17 +262,17 @@
       sp(n * 0.36, n * 0.3, n * 0.05); sp(n * 0.62, n * 0.58, n * 0.03);
     }
   }
-  function trinketBase(kind, col, back, finish, style) {
+  function trinketBase(kind, col, back, finish, style, fx) {
     var n = (SP + 2 * PAD) * TR, c = canvas(n), g = c.getContext("2d");
     g.translate(n / 2, n / 2);
     g.scale(SP / 2 * TR, SP / 2 * TR);
-    if (kind.indexOf("mine:") === 0) minePicture(g, kind.slice(5), style);
-    else C.drawTrinket(g, kind, col, back, finish === "clear");
+    if (kind.indexOf("mine:") === 0) minePicture(g, kind.slice(5), style, fx);
+    else C.drawTrinket(g, kind, col, back, finish === "clear", fx);
     if (finish && finish !== "normal") finishing(c, finish, kind.length * 131 + (back ? 7 : 3));
     return c;
   }
-  function trinketImage(kind, col, side, finish, style) {   // side as for sequinImage: "front", "back", "flash" or "holo"
-    var c = trinketBase(kind, col, side === "back", side === "front" || side === "back" ? finish : "normal", style), g;
+  function trinketImage(kind, col, side, finish, style, fx) {   // side as for sequinImage: "front", "back", "flash" or "holo"
+    var c = trinketBase(kind, col, side === "back", side === "front" || side === "back" ? finish : "normal", style, fx), g;
     if (side === "front") return c;
     if (side === "back") {                   // its back: a little paler
       g = c.getContext("2d");
@@ -325,10 +332,11 @@
     g.beginPath(); g.arc(n / 2 + r * 0.38, n / 2 + r * 0.42, r * 0.08, 0, TAU); g.fill();
     return c;
   }
-  function holoTile() {                      // pastel rainbow stripes on the slant, a tile that repeats seamlessly
+  var DICHRO = [[40, 210, 255], [255, 60, 210], [255, 205, 50]];
+  function holoTile(dichro) {                // pastel rainbow stripes on the slant (or dichroic: cyan, magenta, gold), a tile that repeats
     var n = 128, c = canvas(n), g = c.getContext("2d"), d = g.createImageData(n, n), px = d.data;
     for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
-      var q = hsvRgb(frac((x + y) / n), 0.5, 1), o = 4 * (y * n + x);
+      var f = frac((x + y) / n), q = dichro ? mixc(DICHRO[floor(f * 3)], DICHRO[(floor(f * 3) + 1) % 3], smooth(f * 3 - floor(f * 3))) : hsvRgb(f, 0.5, 1), o = 4 * (y * n + x);
       px[o] = q[0]; px[o + 1] = q[1]; px[o + 2] = q[2]; px[o + 3] = 255;
     }
     g.putImageData(d, 0, 0);
@@ -387,7 +395,7 @@
     var nSeq = o.jar ? Math.round([0, 18, 36, 64][o.sequins | 0] * area) : 0, nGl = o.jar ? Math.round([0, 120, 260, 460][o.glitter | 0] * area) : 0;
     var nTr = o.jar ? Math.round([0, 2.5, 5, 8][o.trinkets | 0] * area) : 0;
     var key = [w, h, D.seed, nSeq, nGl, o.settle, o.water, o.water_lvl].join("|") + (nTr ? "|" + nTr : "");
-    var look = [key, o.shapes, o.palette, o.jar ? o.dof | 0 : 0, o.bubble_col, o.bubble_shape, o.water_sparkle, o.water_holo, o.light_col].join("|") + (nTr ? "|" + o.tkinds + "|" + o.tfinish + "|" + (o.jar_mine ? this.mineKinds().join() + o.mine_style : "") : "");
+    var look = [key, o.shapes, o.palette, o.jar ? o.dof | 0 : 0, o.bubble_col, o.bubble_shape, o.water_sparkle, o.water_holo, o.light_col, o.tr_fx, o.water_dichro].join("|") + (nTr ? "|" + o.tkinds + "|" + o.tfinish + "|" + (o.jar_mine ? this.mineKinds().join() + o.mine_style : "") : "");
     this.base = base;
     if (key !== this.key) {                  // (a shake in the middle carries on if the jar is just as big)
       var keep = this.cur && this.items.length === nSeq + nGl + nTr && this.key.split("|").slice(0, 2).join() === key.split("|").slice(0, 2).join();
@@ -489,6 +497,7 @@
     this.bubbleImgs = imgs.length === 1 && imgs[0] === sh.bubble ? [] : imgs;
     this.bubbleScale = bshape === "round" ? 1 : 1.8;   // (hearts, stars and balloons a little bigger, so they show)
     if (o.water_holo && !sh.holoTile) sh.holoTile = holoTile();
+    if (o.water_dichro && !sh.dichroTile) sh.dichroTile = holoTile(true);
     this.sparks = [];                         // sparkles in the water: where they twinkle (their own dice)
     if (o.jar && o.water && o.water_sparkle) {
       var rk = new C.PyRandom(D.seed * 1291 + 9), top0 = this.topLimit(), nk = Math.round(30 * area(D.w, D.h, this.base));
@@ -517,8 +526,8 @@
     var mstyle = o.mine_style || "charm";
     function timg(kind, ci, side, lvl, fin) {
       var own = kind.indexOf("mine:") === 0, plain = side === "flash" || side === "holo";
-      var k = "t" + kind + (own || plain ? "" : ci) + side + (lvl || "") + (plain ? "" : fin) + (own ? mstyle : "");
-      if (!cache[k]) cache[k] = lvl ? blurImage(timg(kind, ci, side, 0, fin), SOFT.sequin[lvl] * TR) : trinketImage(kind, cols[ci], side, fin, mstyle);
+      var k = "t" + kind + (own || plain ? "" : ci) + side + (lvl || "") + (plain ? "" : fin) + (own ? mstyle : "") + (o.tr_fx || "");
+      if (!cache[k]) cache[k] = lvl ? blurImage(timg(kind, ci, side, 0, fin), SOFT.sequin[lvl] * TR) : trinketImage(kind, cols[ci], side, fin, mstyle, o.tr_fx);
       return cache[k];
     }
     this.items.forEach(function (it) {
@@ -910,6 +919,16 @@
       g.fillRect((-dx2 - 2) / ks, (top - 30 * b) / ks, (w + 4) / ks, (h - top + 32 * b) / ks);
       g.globalCompositeOperation = "screen"; g.globalAlpha = 0.16;
       g.fillRect((-dx2 - 2) / ks, (top - 30 * b) / ks, (w + 4) / ks, (h - top + 32 * b) / ks);
+      g.setTransform(S, 0, 0, S, ox, oy);
+    }
+    if (o.water_dichro && sh.dichroTile) {    // dichroic shimmer: cyan, magenta and gold sliding through the water
+      var dt = sh.dichroTile, per2 = w / 1.3, kd = per2 / dt.width, dx3 = o.lively > 0 ? frac(u) * per2 : 0, dp = g.createPattern(dt, "repeat");
+      g.setTransform(S * kd, 0, 0, S * kd, ox + dx3 * S, oy);
+      g.fillStyle = dp;
+      g.globalCompositeOperation = "soft-light"; g.globalAlpha = 0.9;
+      g.fillRect((-dx3 - 2) / kd, (top - 30 * b) / kd, (w + 4) / kd, (h - top + 32 * b) / kd);
+      g.globalCompositeOperation = "screen"; g.globalAlpha = 0.2;
+      g.fillRect((-dx3 - 2) / kd, (top - 30 * b) / kd, (w + 4) / kd, (h - top + 32 * b) / kd);
       g.setTransform(S, 0, 0, S, ox, oy);
     }
     if (o.shimmer) {                          // rippling light, two layers drifting past each other

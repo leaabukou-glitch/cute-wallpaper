@@ -42,16 +42,51 @@
     return lg;
   }
   function edge(col) { return css(mixc(col, INK, 0.5), 0.9); }
+  // outline effects: rainbow, glossy, holographic, dichroic (cyan, magenta, gold) or a glowing neon; (cx, cy) the middle
+  // and R the size of what the outline goes round (also used by the jar's own pictures and the picture windows)
+  var EDGE_FX = "", NEON = [[255, 60, 200], [0, 230, 255], [120, 255, 110], [255, 235, 60], [190, 110, 255]];
+  function neonOf(col) { return NEON[Math.round(col[0] * 3 + col[1] * 5 + col[2] * 7) % NEON.length]; }
+  C.neonOf = neonOf;
+  C.edgeFx = function (g, fx, base, cx, cy, R) {
+    var gr, st;
+    if (fx === "Rainbow" || fx === "Holographic") {
+      gr = g.createConicGradient ? g.createConicGradient(0, cx, cy) : g.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+      st = fx === "Rainbow" ? ["#ff5fa8", "#ffb347", "#ffe95c", "#6fe39b", "#5cc8ff", "#a77bff", "#ff5fa8"]
+                            : ["#ffc4e6", "#fff4b8", "#ffffff", "#c4ffe6", "#c4e6ff", "#ffffff", "#e6c4ff", "#ffc4e6"];
+      st.forEach(function (c, j) { gr.addColorStop(j / (st.length - 1), c); });
+      return gr;
+    }
+    if (fx === "Dichroic") {
+      gr = g.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+      ["#28d2ff", "#ff3cd2", "#ffcd32", "#28d2ff", "#ff3cd2"].forEach(function (c, j) { gr.addColorStop(j / 4, c); });
+      return gr;
+    }
+    if (fx === "Glossy") {
+      gr = g.createLinearGradient(cx, cy - R, cx, cy + R);
+      gr.addColorStop(0, css(mixc(base, WHITE, 0.8))); gr.addColorStop(0.42, css(mixc(base, WHITE, 0.3))); gr.addColorStop(1, css(mixc(base, INK, 0.3)));
+      return gr;
+    }
+    if (fx === "Neon glow") return css(mixc(neonOf(base), WHITE, 0.35));
+    return css(base);
+  };
+  function stroked(g, p, col, lw) {           // an outline, with the chosen effect
+    if (!EDGE_FX) { g.lineWidth = lw; g.strokeStyle = edge(col); g.stroke(p); return; }
+    g.save();
+    if (EDGE_FX === "Neon glow") { g.shadowColor = css(neonOf(col)); g.shadowBlur = 14; }
+    g.lineWidth = lw * 1.6;
+    g.strokeStyle = C.edgeFx(g, EDGE_FX, mixc(col, WHITE, 0.2), 0, 0, 1);
+    g.stroke(p);
+    g.restore();
+  }
   var FILL_A = 1;                            // how solid the fills are (the Clear finish: see-through plastic)
   function fillOut(g, p, fill, col, lw) {
     var a = g.globalAlpha;
     g.globalAlpha = a * FILL_A; g.fillStyle = fill; g.fill(p);
-    g.globalAlpha = a; g.lineWidth = lw || 0.05; g.strokeStyle = edge(col); g.stroke(p);
+    g.globalAlpha = a; stroked(g, p, col, lw || 0.05);
   }
   function body(g, parts, fill, col, lw) {   // several shapes as one soft body: one outline all around, none inside
     var a = g.globalAlpha;
-    g.lineWidth = lw || 0.1; g.strokeStyle = edge(col);
-    parts.forEach(function (p) { g.stroke(p); });
+    parts.forEach(function (p) { stroked(g, p, col, lw || 0.1); });
     if (FILL_A < 1) {                        // see-through: the fills must not stack up where the parts overlap
       var c = document.createElement("canvas"), m = g.getTransform();
       c.width = g.canvas.width; c.height = g.canvas.height;
@@ -279,10 +314,11 @@
 
   // draws trinket `kind` in the colour col ([r, g, b]) into g (already moved to its middle and scaled to 1 = half its size);
   // clear: see-through coloured plastic (outlines and faces stay solid)
-  C.drawTrinket = function (g, kind, col, back, clear) {
+  C.drawTrinket = function (g, kind, col, back, clear, fx) {
+    EDGE_FX = fx && fx !== "None" ? fx : "";
     g.lineJoin = "round"; g.lineCap = "round";
     FILL_A = clear ? 0.5 : 1;
-    try { (DRAW[kind] || DRAW.icecream)(g, col, !!back); } finally { FILL_A = 1; }
+    try { (DRAW[kind] || DRAW.icecream)(g, col, !!back); } finally { FILL_A = 1; EDGE_FX = ""; }
   };
   // a metal key ring and two chain links hanging down to y1 (for your own pictures as keychains)
   C.drawKeyring = function (g, y1) {
