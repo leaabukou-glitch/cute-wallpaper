@@ -41,6 +41,26 @@
     return OUTLINE_RGB[S.outline] || look.rims || null;
   }
   C.FOIL_ON = ["Everything", "Only the stickers", "Only the background"];
+  // picture windows: cut-outs (a cloud, a heart, a rainbow ...) that show your own picture or GIF. The page makes each
+  // window's picture (CW.IMAGES["win1"] ...: the shape with its edge and the picture inside); here they get their place,
+  // keep the stickers away and go into the still picture (the live wallpaper plays them: live.js, the Android app)
+  C.WIN_SHAPES = ["Off", "Cloud", "Heart", "Star", "Circle", "Rounded square", "Arch", "Rainbow", "Flower"];
+  C.WIN_POS = ["Top left", "Top centre", "Top right", "Middle left", "Middle centre", "Middle right", "Bottom left", "Bottom centre", "Bottom right"];
+  C.WIN_RIMS = ["White", "Pink", "Gold", "Lilac", "Mint", "Pastel rainbow", "No edge"];
+  function windowLayout(cfg) {
+    var out = [], w = cfg.w, h = cfg.h, tall = h >= 1.6 * w;
+    (cfg.windows || []).forEach(function (q) {
+      var im = C.IMAGES["win" + q.n];
+      if (!im || !q.pic || C.WIN_SHAPES.indexOf(q.shape) <= 0) return;
+      var ww = q.size * Math.min(w, h), hh = ww * im.h / im.w, pos = q.pos || "Middle centre", mx = 0.03 * w;
+      var x = pos.indexOf("left") >= 0 ? mx + ww / 2 : pos.indexOf("right") >= 0 ? w - mx - ww / 2 : w / 2;
+      var y = pos.indexOf("Top") === 0 ? (tall ? 0.09 : 0.05) * h + hh / 2 : pos.indexOf("Bottom") === 0 ? h - (tall ? 0.16 : 0.06) * h - hh / 2 : h / 2;
+      y = Math.max(hh / 2, Math.min(h - hh / 2, y));
+      out.push({ id: "win" + q.n, x: x, y: y, w: ww, h: hh, bob: cfg.win_float ? 0.008 * h : 0, ph: q.n * 2.1 });
+    });
+    return out;
+  }
+  C.windowLayout = windowLayout;
   C.CARD_STYLES = ["Yellow note", "Pink note", "Mint note", "Blue note", "Notebook page", "Index card"];
   var NOTE_RGB = { "Yellow note": [255, 243, 160], "Pink note": [255, 206, 224], "Mint note": [196, 242, 222], "Blue note": [205, 228, 255] };
   var TAPE_RGB = { "Yellow note": [255, 160, 195], "Pink note": [150, 220, 190], "Mint note": [255, 160, 195], "Blue note": [255, 214, 110],
@@ -59,6 +79,9 @@
     base: "pink", cols: null, seed: 1, res: "This screen", kinds: null, zones: [],
     smooth: 0, wave_shade: 0, waves: 8, wave: 100, size: 100, big: 100, tiny: 100, huge: 0, faces: true,
     outline: "Like the theme", foil_on: "Everything",
+    w1_shape: "Off", w1_pic: "", w1_pos: "Middle centre", w1_size: 50, w1_rim: "White",
+    w2_shape: "Off", w2_pic: "", w2_pos: "Top right", w2_size: 35, w2_rim: "White",
+    w3_shape: "Off", w3_pic: "", w3_pos: "Bottom left", w3_size: 35, w3_rim: "White", win_float: true, win_calm: true,
     holo: 35, glass: 0, shine: 35, chrome: 0, glitter: 0,
     scan: 0, split: 0, glitch: 0, grain: 0, vig: 0, horizon: false, scene: "Off", scene_cols: "The scene's own", scene_stk: "Fewer",
     scene_sky: "Smiling sun", scene_mid: "Drifting clouds", scene_gnd: "Flower meadow", scene_fx: "Nothing",
@@ -131,6 +154,53 @@
   C.textCells = textCells;
 
   // ================================================================== own pictures (logo and my stickers)
+  function growResize(src, sw, sh, tw, th) {  // makes a picture bigger, smoothly (see-through pixels count less)
+    var out = new Uint8Array(tw * th * 4);
+    for (var ty = 0; ty < th; ty++) {
+      var v = Math.max(0, Math.min(sh - 1.001, (ty + 0.5) * sh / th - 0.5)), y0 = floor(v), fy = v - y0;
+      for (var tx = 0; tx < tw; tx++) {
+        var u = Math.max(0, Math.min(sw - 1.001, (tx + 0.5) * sw / tw - 0.5)), x0 = floor(u), fx = u - x0, ra = 0, ga = 0, ba = 0, aa = 0;
+        for (var q = 0; q < 4; q++) {
+          var px = Math.min(sw - 1, x0 + (q & 1)), py = Math.min(sh - 1, y0 + (q >> 1)), wt = ((q & 1) ? fx : 1 - fx) * ((q >> 1) ? fy : 1 - fy);
+          var i = (py * sw + px) * 4, al = src[i + 3] * wt;
+          ra += src[i] * al; ga += src[i + 1] * al; ba += src[i + 2] * al; aa += al;
+        }
+        if (aa > 0) { var o = (ty * tw + tx) * 4; out[o] = ra / aa; out[o + 1] = ga / aa; out[o + 2] = ba / aa; out[o + 3] = aa; }
+      }
+    }
+    return out;
+  }
+  function blitRGBA(pic, small, tw, th, ox, oy, mask) {   // a see-through picture laid onto the picture at (ox, oy)
+    var buf = pic.buf, pw = pic.w, ph = pic.h, AL = pic.alpha;
+    for (var ty = 0; ty < th; ty++) {
+      var y = oy + ty;
+      if (y < 0 || y >= ph) continue;
+      for (var tx = 0; tx < tw; tx++) {
+        var x = ox + tx, o = (ty * tw + tx) * 4;
+        if (x < 0 || x >= pw || small[o + 3] === 0) continue;
+        var al = small[o + 3] / 255.0, i = (y * pw + x) * 3;
+        buf[i] = trunc(buf[i] + (small[o] - buf[i]) * al + 0.5);
+        buf[i + 1] = trunc(buf[i + 1] + (small[o + 1] - buf[i + 1]) * al + 0.5);
+        buf[i + 2] = trunc(buf[i + 2] + (small[o + 2] - buf[i + 2]) * al + 0.5);
+        if (AL) AL[y * pw + x] = trunc(AL[y * pw + x] + (255 - AL[y * pw + x]) * al + 0.5);
+        if (mask && small[o + 3] > 128) mask[y * pw + x] = 1;
+      }
+    }
+  }
+  var WIN_SMALL = {};
+  function drawWindows(pic, cfg, k) {        // the picture windows in the still picture -> where they are (for the foil), or null
+    var L = windowLayout(cfg), mask = L.length ? new Uint8Array(pic.w * pic.h) : null;
+    L.forEach(function (r) {
+      var im = C.IMAGES[r.id], tw = Math.max(1, Math.round(r.w * k)), th = Math.max(1, Math.round(r.h * k));
+      var key = r.id + ":" + (im.v || 0) + ":" + tw + "x" + th, px = WIN_SMALL[key];
+      if (!px) {
+        if (Object.keys(WIN_SMALL).length > 12) WIN_SMALL = {};
+        px = WIN_SMALL[key] = tw <= im.w ? boxResize(im.px, im.w, im.h, tw, th) : growResize(im.px, im.w, im.h, tw, th);
+      }
+      blitRGBA(pic, px, tw, th, Math.round((r.x - r.w / 2) * k), Math.round((r.y - r.h / 2) * k), mask);
+    });
+    return mask;
+  }
   function boxResize(src, sw, sh, tw, th) {   // makes a picture smaller by averaging (see-through pixels count less)
     var out = new Uint8Array(tw * th * 4);
     for (var ty = 0; ty < th; ty++) {
@@ -269,6 +339,10 @@
     });
     var L = tagLayout(cfg), pad;
     if (L) { pad = 0.02 * Math.min(w, h); out.push([L.x0 - pad, L.y0 - pad, L.x1 + pad, L.y1 + pad]); }
+    if (cfg.win_calm) windowLayout(cfg).forEach(function (r) {   // no stickers over the picture windows
+      var p2 = 0.015 * Math.min(w, h);
+      out.push([r.x - r.w / 2 - p2, r.y - r.h / 2 - p2, r.x + r.w / 2 + p2, r.y + r.h / 2 + p2]);
+    });
     var cl = cardLayout(cfg);
     if (cl) { pad = 0.02 * Math.min(w, h); out.push([cl.rect[0] - pad, cl.rect[1] - pad, cl.rect[2] + pad, cl.rect[3] + pad]); }
     return out;
@@ -1190,7 +1264,7 @@
     }
     return MINE_MAKERS[id];
   }
-  C.forgetImage = function (id) { delete PREPARED[id]; delete MINE_MAKERS[id]; Object.keys(LOGO_SMALL).forEach(function (k) { if (k.indexOf(id + ":") === 0) delete LOGO_SMALL[k]; }); };
+  C.forgetImage = function (id) { WIN_SMALL = {}; delete PREPARED[id]; delete MINE_MAKERS[id]; Object.keys(LOGO_SMALL).forEach(function (k) { if (k.indexOf(id + ":") === 0) delete LOGO_SMALL[k]; }); };
   function useMine(cfg, jobs) {               // swaps some stickers for your own pictures (same places, the layout stays)
     if (!cfg.mine.length || cfg.mine_share <= 0) return jobs;
     var makers = [];
@@ -1251,7 +1325,11 @@
       card_size: pc("card_size"), card_tilt: parseFloat(S.card_tilt), card_tape: !!S.card_tape, card_y: pc("card_y") || 0, phone_safe: S.phone_safe !== false,
       card_msg: S.card_msg, card_own: S.card_own || "", show_msg: !!S.show_msg, show_mood: !!S.show_mood, show_rem: !!S.show_rem,
       mood_words: S.mood_words || "", rems: [S.rem1, S.rem2, S.rem3, S.rem4],
-      mine: (S.mine || "").split("|").filter(function (p) { return p; }), mine_share: pc("mine_share"), mine_tiny: !!S.mine_tiny
+      mine: (S.mine || "").split("|").filter(function (p) { return p; }), mine_share: pc("mine_share"), mine_tiny: !!S.mine_tiny,
+      windows: [1, 2, 3].map(function (n) {
+        return { n: n, shape: S["w" + n + "_shape"], pic: S["w" + n + "_pic"], pos: S["w" + n + "_pos"], size: (parseFloat(S["w" + n + "_size"]) || 45) / 100 };
+      }),
+      win_float: S.win_float !== false, win_calm: S.win_calm !== false
     };
   };
 
@@ -1268,6 +1346,7 @@
     if (cfg.scene !== "Off" && C.drawScene) C.drawScene(pic, cfg);   // (over the synthwave sun, like the live wallpaper)
     var glass = cfg.glass, shine = cfg.shine, chrome = cfg.chrome, rims = cfg.rims, foil = cfg.holo > 0 ? cfg.foil_on : "";
     if (foil === "Only the background") holographic(pic, cfg.holo);
+    var winMask = drawWindows(pic, cfg, k);   // (picture windows: behind the stickers, never under the foil)
     pic.track = glass > 0 || chrome > 0 || foil === "Only the stickers";
     if (pic.track) pic.own.fill(0);
     var jobs = useMine(cfg, makeJobs(cfg));
@@ -1285,7 +1364,10 @@
       if (progress && idx % 8 === 7) progress(idx + 1, jobs.length);
     });
     pic.track = false;
-    if (foil === "Everything") holographic(pic, cfg.holo);
+    if (foil === "Everything") {
+      if (winMask) { for (var wp = 0; wp < winMask.length; wp++) winMask[wp] = winMask[wp] ? 0 : 1; holographic(pic, cfg.holo, winMask); }
+      else holographic(pic, cfg.holo);
+    }
     else if (foil === "Only the stickers") holographic(pic, cfg.holo, pic.own);
     if (shine > 0) shiny(pic, shine);
     glints(pic, cfg, k);
@@ -1379,6 +1461,7 @@
     if (cfg.horizon) horizon(under);
     out.under = crop(under);
     out.scene = cfg.scene !== "Off" && C.sceneLive ? C.sceneLive(cfg) : null;   // a big scene: its still and moving parts
+    out.windows = windowLayout(cfg);           // the picture windows' places (the page has their pictures and plays them)
     if (progress) progress("stickers", 0);
     var jobs = useMine(cfg, makeJobs(cfg));
     out.sprites = jobs.map(function (j, idx) {

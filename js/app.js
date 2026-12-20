@@ -184,6 +184,7 @@
       (S.mine || "").split("|").forEach(function (id) { if (id) used[id] = 1; });
       if (S.logo_file) used[S.logo_file] = 1;
     });
+    used.win1 = used.win2 = used.win3 = 1;   // (the picture windows' pictures are made from the settings)
     var keep = [], drop = [];
     imageIds().forEach(function (id) { if (used[id]) keep.push(id); else { store.del("cw_img:" + id); drop.push(id); } });
     store.set(IMG_INDEX, keep);
@@ -191,6 +192,252 @@
     if (drop.length) { quick.images({}, drop); big.images({}, drop); }
   }
   function imageName(id) { return C.IMAGES[id] ? C.IMAGES[id].name || "picture" : null; }
+  // ------------------------------------------------------------------ picture windows: your own pictures and GIFs in cut-outs
+  // The pictures are kept in this browser's own database (IndexedDB, as a GIF can be big) and never go into links. Every
+  // window's picture (the shape, its edge and your picture inside) is made here: CW.IMAGES["win1"] ... (frame one, for the
+  // still picture in the drawing workers) and CW.WIN_ANIM["win1"] ... (every frame, for the live wallpaper and the phone).
+  C.WIN_ANIM = {};
+  var WIN_SRC = {}, winKey = {}, winLoading = {}, idbP = null;
+  var WIN_RIM_RGB = { "White": "#ffffff", "Pink": "#ffaad2", "Gold": "#ffd66e", "Lilac": "#cdb4ff", "Mint": "#a0ebcd" };
+  function idb() {
+    if (!idbP) idbP = new Promise(function (ok, no) {
+      if (!window.indexedDB) { no(new Error("this browser cannot keep pictures")); return; }
+      var rq = indexedDB.open("cw_windows", 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore("pics"); };
+      rq.onsuccess = function () { ok(rq.result); };
+      rq.onerror = function () { no(rq.error); };
+    });
+    return idbP;
+  }
+  function idbDo(mode, fn) {
+    return idb().then(function (db) {
+      return new Promise(function (ok, no) {
+        var tx = db.transaction("pics", mode), rq = fn(tx.objectStore("pics"));
+        tx.oncomplete = function () { ok(rq ? rq.result : undefined); };
+        tx.onerror = tx.onabort = function () { no(tx.error || new Error("could not keep the picture")); };
+      });
+    });
+  }
+  function fitCanvas(src, sw, sh, max) {     // a picture (or a GIF frame) on a canvas, at most max pixels each way
+    var k = Math.min(1, max / Math.max(sw, sh)), c = el("canvas");
+    c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+    c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+    return c;
+  }
+  function stillFrames(file) {
+    return new Promise(function (ok, no) {
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () { URL.revokeObjectURL(url); ok({ frames: [fitCanvas(im, im.naturalWidth, im.naturalHeight, 1080)], dur: 1 }); };
+      im.onerror = function () { URL.revokeObjectURL(url); no(new Error("this file is not a picture the browser can read")); };
+      im.src = url;
+    });
+  }
+  function readWindowFile(file) {            // -> {frames: [canvas], dur: seconds a frame}; a GIF gives up to 24 of its frames
+    var anim = typeof ImageDecoder !== "undefined" && /^image\/(gif|webp|png|apng)$/i.test(file.type || "");
+    if (!anim) return stillFrames(file);
+    return file.arrayBuffer().then(function (buf) {
+      var dec = new ImageDecoder({ data: buf, type: file.type });
+      return dec.tracks.ready.then(function () {
+        var tr = dec.tracks.selectedTrack, n = tr ? tr.frameCount : 1;
+        if (!tr || n <= 1) { dec.close(); return stillFrames(file); }
+        var step = Math.ceil(n / 24), frames = [], total = 0, idx = [];
+        for (var i = 0; i < n; i += step) idx.push(i);
+        return idx.reduce(function (p, fi) {
+          return p.then(function () {
+            return dec.decode({ frameIndex: fi }).then(function (r) {
+              var vf = r.image;
+              frames.push(fitCanvas(vf, vf.displayWidth, vf.displayHeight, 400));
+              total += (vf.duration || 100000) / 1e6 * step;
+              vf.close();
+            });
+          });
+        }, Promise.resolve()).then(function () { dec.close(); return { frames: frames, dur: Math.max(0.03, total / frames.length) }; });
+      });
+    }).catch(function () { return stillFrames(file); });
+  }
+  function saveWindowPic(src, name) {        // all the frames on one sheet (WebP), kept under a new id
+    var n = src.frames.length, fw = src.frames[0].width, fh = src.frames[0].height, cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
+    var sheet = el("canvas"), g;
+    sheet.width = cols * fw; sheet.height = rows * fh;
+    g = sheet.getContext("2d");
+    src.frames.forEach(function (f, i) { g.drawImage(f, (i % cols) * fw, Math.floor(i / cols) * fh, fw, fh); });
+    var id = "wp" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+    return new Promise(function (ok) { sheet.toBlob(ok, "image/webp", 0.88); }).then(function (blob) {
+      if (!blob) throw new Error("could not keep the picture");
+      return idbDo("readwrite", function (st) { return st.put({ name: name, blob: blob, fw: fw, fh: fh, n: n, cols: cols, dur: src.dur }, id); });
+    }).then(function () { return id; });
+  }
+  function loadWindowPic(id) {
+    return idbDo("readonly", function (st) { return st.get(id); }).then(function (rec) {
+      if (!rec) throw new Error("the picture is gone");
+      return createImageBitmap(rec.blob).then(function (bmp) {
+        var frames = [];
+        for (var i = 0; i < rec.n; i++) {
+          var c = el("canvas");
+          c.width = rec.fw; c.height = rec.fh;
+          c.getContext("2d").drawImage(bmp, (i % rec.cols) * rec.fw, Math.floor(i / rec.cols) * rec.fh, rec.fw, rec.fh, 0, 0, rec.fw, rec.fh);
+          frames.push(c);
+        }
+        if (bmp.close) bmp.close();
+        return { frames: frames, dur: rec.dur || 0.1, name: rec.name };
+      });
+    });
+  }
+  function dropWindowPic(id) {               // forget a picture nothing uses any more (no window, no favourite)
+    if (!id) return;
+    var favs = store.get("cw_favs", {});
+    var used = [state].concat(Object.keys(favs).map(function (k) { return favs[k]; })).some(function (S) {
+      return [1, 2, 3].some(function (n) { return S["w" + n + "_pic"] === id; });
+    });
+    if (used) return;
+    delete WIN_SRC[id];
+    idbDo("readwrite", function (st) { return st.delete(id); }).catch(function () {});
+  }
+
+  // the shapes, as outlines (several outlines together make one shape: a cloud is a few circles)
+  function circlePoly(cx, cy, r) {
+    var p = [];
+    for (var i = 0; i < 64; i++) { var a = i / 64 * Math.PI * 2; p.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+    return p;
+  }
+  function windowPolys(shape) {
+    var PI = Math.PI, p = [], i, a;
+    switch (shape) {
+      case "Cloud":
+        return [[-0.62, 0.12, 0.36], [-0.3, -0.12, 0.44], [0.12, -0.24, 0.5], [0.5, -0.02, 0.4], [0.8, 0.16, 0.28], [0.0, 0.18, 0.46], [-0.85, 0.24, 0.22]]
+          .map(function (q) { return circlePoly(q[0], q[1], q[2]); });
+      case "Heart":
+        for (i = 0; i < 96; i++) {
+          a = i / 96 * PI * 2;
+          p.push([16 * Math.pow(Math.sin(a), 3), -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]);
+        }
+        return [p];
+      case "Star":
+        for (i = 0; i < 10; i++) { a = -PI / 2 + i * PI / 5; var r = i % 2 ? 0.52 : 1; p.push([r * Math.cos(a), r * Math.sin(a)]); }
+        return [p];
+      case "Rounded square":
+        [[0.75, 0.75, 0], [-0.75, 0.75, 0.5], [-0.75, -0.75, 1], [0.75, -0.75, 1.5]].forEach(function (c) {
+          for (var j = 0; j <= 8; j++) { var b = (c[2] + j / 16) * PI; p.push([c[0] + 0.25 * Math.cos(b), c[1] + 0.25 * Math.sin(b)]); }
+        });
+        return [p];
+      case "Arch":
+        p.push([-1, 1.25], [-1, -0.25]);
+        for (i = 0; i <= 32; i++) { a = PI + i / 32 * PI; p.push([Math.cos(a), -0.25 + Math.sin(a)]); }
+        p.push([1, 1.25]);
+        return [p];
+      case "Rainbow":
+        for (i = 0; i <= 40; i++) { a = PI + i / 40 * PI; p.push([Math.cos(a), Math.sin(a)]); }
+        for (i = 40; i >= 0; i--) { a = PI + i / 40 * PI; p.push([0.48 * Math.cos(a), 0.48 * Math.sin(a)]); }
+        return [p];
+      case "Flower":
+        for (i = 0; i < 6; i++) { a = i * PI / 3; p.push(circlePoly(0.58 * Math.cos(a), 0.58 * Math.sin(a), 0.42)); }
+        p.push(circlePoly(0, 0, 0.55));
+        return p;
+      default: return [circlePoly(0, 0, 1)];
+    }
+  }
+  function composeWindow(src, shape, rimName, W) {   // the window's frames: its edge, a soft shadow, your picture inside
+    var polys = windowPolys(shape), x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    polys.forEach(function (q) { q.forEach(function (v) { x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); }); });
+    var m = Math.round(W * 0.05), iw = W - 2 * m, k = iw / (x1 - x0), ih = (y1 - y0) * k, H = Math.round(ih + 2 * m), path = new Path2D();
+    polys.forEach(function (q) {
+      q.forEach(function (v, i) { path[i ? "lineTo" : "moveTo"](m + (v[0] - x0) * k, m + (v[1] - y0) * k); });
+      path.closePath();
+    });
+    function cv() { var c = el("canvas"); c.width = W; c.height = H; return c; }
+    var sil = cv(), sg = sil.getContext("2d");
+    sg.fillStyle = "#fff"; sg.fill(path);
+    var e = rimName === "No edge" ? 0 : Math.max(2, W * 0.02), rim = cv(), rg = rim.getContext("2d"), i;
+    if (e) {
+      for (i = 0; i < 16; i++) rg.drawImage(sil, e * Math.cos(i * Math.PI / 8), e * Math.sin(i * Math.PI / 8));
+      rg.globalCompositeOperation = "source-in";
+      if (rimName === "Pastel rainbow") {
+        var lg = rg.createLinearGradient(0, 0, W, H);
+        ["#ff9ed1", "#ffd98a", "#a8f0c8", "#9ccfff", "#cdaaff", "#ff9ed1"].forEach(function (c, j) { lg.addColorStop(j / 5, c); });
+        rg.fillStyle = lg;
+      } else rg.fillStyle = WIN_RIM_RGB[rimName] || "#fff";
+      rg.fillRect(0, 0, W, H);
+    } else rg.drawImage(sil, 0, 0);
+    var base = cv(), bg = base.getContext("2d");
+    bg.shadowColor = "rgba(110,50,90,0.28)"; bg.shadowBlur = W * 0.02; bg.shadowOffsetY = W * 0.008;
+    bg.drawImage(rim, 0, 0);
+    var frames = src.frames.map(function (f) {
+      var c = cv(), g = c.getContext("2d"), fk = Math.max(iw / f.width, ih / f.height), dw = f.width * fk, dh = f.height * fk;
+      g.drawImage(base, 0, 0);
+      g.save();
+      g.clip(path);
+      g.fillStyle = "#fff4fa"; g.fillRect(0, 0, W, H);
+      g.drawImage(f, m + (iw - dw) / 2, m + (ih - dh) / 2, dw, dh);
+      var gl = g.createRadialGradient(m + 0.25 * iw, m + 0.2 * ih, 0, m + 0.25 * iw, m + 0.2 * ih, 0.45 * Math.max(iw, ih));
+      gl.addColorStop(0, "rgba(255,255,255,0.22)"); gl.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = gl; g.fillRect(0, 0, W, H);    // (a soft shine, like glass)
+      g.restore();
+      return c;
+    });
+    return { frames: frames, w: W, h: H };
+  }
+  function updateWindows() {                 // (called before every redraw) makes the windows whose settings changed
+    [1, 2, 3].forEach(function (n) {
+      var id = "win" + n, shape = state["w" + n + "_shape"], pic = state["w" + n + "_pic"], rim = state["w" + n + "_rim"];
+      var key = shape && shape !== "Off" && pic ? [shape, pic, rim].join("|") : "";
+      if (key && !WIN_SRC[pic]) {
+        if (!winLoading[pic]) winLoading[pic] = loadWindowPic(pic).then(function (src) { WIN_SRC[pic] = src; syncUI(); changed(0); },
+                                                                   function () { say("a window's picture is gone - please choose it again"); });
+        key = "";                             // (until it is loaded)
+      }
+      if (key === (winKey[n] || "")) return;
+      winKey[n] = key;
+      if (!key) {
+        delete C.WIN_ANIM[id];
+        if (C.IMAGES[id]) { delete C.IMAGES[id]; quick.images({}, [id]); big.images({}, [id]); }
+        return;
+      }
+      var src = WIN_SRC[pic], gif = src.frames.length > 1, anim = composeWindow(src, shape, rim, gif ? 400 : 900);
+      C.WIN_ANIM[id] = { frames: anim.frames, dur: src.dur || 1 };
+      var still = gif ? composeWindow({ frames: [src.frames[0]] }, shape, rim, 900).frames[0] : anim.frames[0];
+      var px = still.getContext("2d").getImageData(0, 0, still.width, still.height).data;
+      C.IMAGES[id] = { w: still.width, h: still.height, px: new Uint8Array(px.buffer), v: Date.now(), name: "window " + n };
+      shareImages([id]);
+    });
+  }
+  function windowBox(n) {
+    var p = "w" + n + "_", name = el("span", { class: "muted" }), file = el("input", { type: "file", accept: "image/*", class: "hidden-file" });
+    var pick = el("button", { type: "button", class: "btn small", text: "Choose a picture or GIF..." });
+    var clear = el("button", { type: "button", class: "btn small ghost", text: "Remove" });
+    pick.addEventListener("click", function () { file.click(); });
+    clear.addEventListener("click", function () { var old = state[p + "pic"]; state[p + "pic"] = ""; syncUI(); changed(0); dropWindowPic(old); });
+    file.addEventListener("change", function () {
+      var f = file.files[0];
+      file.value = "";
+      if (!f) return;
+      say("reading " + f.name + "...");
+      readWindowFile(f).then(function (src) {
+        var old = state[p + "pic"], nm = f.name.replace(/\.[^.]+$/, "");
+        src.name = nm;
+        return saveWindowPic(src, nm).then(function (id) { return id; }, function () {
+          say("the window works now, but this browser could not keep the picture for next time");
+          return "wt" + Date.now().toString(36);
+        }).then(function (id) {
+          WIN_SRC[id] = src;
+          state[p + "pic"] = id;
+          if (state[p + "shape"] === "Off") state[p + "shape"] = "Cloud";
+          syncUI(); changed(0); dropWindowPic(old);
+          say(src.frames.length > 1 ? nm + ": a GIF with " + src.frames.length + " frames in window " + n : nm + " is in window " + n);
+        });
+      }, function (e) { say(f.name + ": " + e.message); });
+    });
+    binders.push(function () {
+      var id = state[p + "pic"], src = id && WIN_SRC[id];
+      name.textContent = !id ? "no picture yet" : src ? (src.name || "picture") + (src.frames.length > 1 ? " (GIF)" : "") : "picture (loading...)";
+    });
+    return el("div", { class: "winbox" }, [
+      el("h3", { text: "Window " + n }),
+      select({ k: p + "shape", l: "Shape", o: C.WIN_SHAPES }),
+      el("div", { class: "field filepick" }, [pick, clear, name, file]),
+      select({ k: p + "pos", l: "Where", o: C.WIN_POS }),
+      slider({ k: p + "size", l: "Size", lo: 15, hi: 95, st: 5, u: "%" }),
+      select({ k: p + "rim", l: "Edge", o: C.WIN_RIMS })]);
+  }
 
   // ------------------------------------------------------------------ the settings (like the desktop app's snapshot)
   var state = {}, kindOff = {};
@@ -313,6 +560,11 @@
       { t: "slider", k: "mine_share", l: "How many of the big stickers are yours", lo: 0, hi: 100, st: 5, u: "%" },
       { t: "check", k: "mine_tiny", l: "Use them for the tiny stickers too" },
       { t: "note", l: "Your pictures stay in this browser - they are not uploaded anywhere and are left out of links." }]],
+    ["windows", "Windows", [
+      { t: "note", l: "Cut-out windows (a cloud, a heart, a rainbow ...) with your own picture or GIF inside - a GIF plays on the live wallpaper. Your pictures stay in this app: they are never in links." },
+      { t: "window", n: 1 }, { t: "window", n: 2 }, { t: "window", n: 3 },
+      { t: "check", k: "win_float", l: "The windows float gently" },
+      { t: "check", k: "win_calm", l: "Keep the stickers out of the windows" }]],
     ["live", "Live", [{ t: "live" }]],
     ["extras", "Extras", [{ t: "zones" }, { t: "favs" }, { t: "share" }]]
   ];
@@ -614,6 +866,7 @@
       choice("My pictures in the jar look like", "mine_style", [["charm", "Charms with a white edge"], ["keychain", "Keychains with a ring"]], true),
       choice("Glitter, sequin and trinket colours", "palette", C.JAR_PALETTES.map(function (n) { return [n, n]; }), true),
       choice("Depth of field (like a camera)", "dof", [[0, "Off"], [1, "Soft"], [2, "Dreamy"]], true),
+      choice("Round light colours (depth of field)", "light_col", C.LIGHT_COLOURS, true),
       choice("After a shake", "settle", [["sink", "It sinks slowly to the bottom"], ["float", "It keeps floating"]], true),
       lcheck("Shake by itself once a loop", "autoshake"),
       el("div", { class: "row gap wrap" }, [shake]),
@@ -682,7 +935,7 @@
             })()
           : it.t === "themes" ? themesBox() : it.t === "colours" ? coloursBox() : it.t === "kinds" ? kindsBox() : it.t === "logo" ? logoBox()
           : it.t === "mine" ? mineBox() : it.t === "zones" ? zonesBox() : it.t === "favs" ? favsBox() : it.t === "share" ? shareBox()
-          : it.t === "live" ? liveBox() : null;
+          : it.t === "live" ? liveBox() : it.t === "window" ? windowBox(it.n) : null;
         if (node) panel.appendChild(node);
       });
       tab.addEventListener("click", function () { showTab(p[0]); });
@@ -727,6 +980,7 @@
     return { cw: Math.round(cw), ch: Math.round(ch), px: px, py: Math.max(1, Math.round(px / ar)) };
   }
   function changed(delay) {
+    updateWindows();
     store.set("cw_current", snapshot());
     clearTimeout(timer);
     timer = setTimeout(drawPreview, delay === undefined ? 90 : delay);
@@ -796,7 +1050,7 @@
   function linkSettings(S, forLive) {
     var out = {};
     Object.keys(S).forEach(function (k) {
-      if (k === "mine" || k === "logo_file" || (forLive && k === "res")) return;
+      if (k === "mine" || k === "logo_file" || /^w[123]_pic$/.test(k) || (forLive && k === "res")) return;
       if (JSON.stringify(S[k]) !== JSON.stringify(C.DEFAULTS[k])) out[k] = S[k];
     });
     if (JSON.stringify(out.cols) === JSON.stringify(themeCols(S.base))) delete out.cols;

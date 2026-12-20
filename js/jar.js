@@ -38,7 +38,9 @@
                      settle: "sink", autoshake: true, dof: 0, layers: 0,
                      trinkets: 0, tkinds: (C.TRINKETS || []).map(function (q) { return q[0]; }).join(","), jar_mine: false,
                      tfinish: "normal,clear,shiny,holo,glitter,pearl", mine_style: "charm", bubble_col: "clear",
-                     bubble_shape: "round", water_holo: false, water_shift: false, water_sparkle: false };
+                     bubble_shape: "round", water_holo: false, water_shift: false, water_sparkle: false, light_col: "palette" };
+  C.LIGHT_COLOURS = [["palette", "Like the glitter"], ["rainbow", "Pastel rainbow (mixed)"], ["holo", "Holographic"]];
+  var LIGHT_RAINBOW = [[255, 170, 215], [255, 200, 150], [255, 236, 140], [160, 240, 200], [150, 205, 255], [200, 170, 255]];
   C.BUBBLE_SHAPES = [["round", "Round"], ["heart", "Hearts"], ["star", "Stars"], ["balloon", "Little balloons"], ["mixed", "A mix of all"]];
   C.BUBBLE_COLOURS = [["clear", "Clear"], ["rainbow", "Pastel rainbow"], ["palette", "Like the glitter"]];
   var BUBBLE_RAINBOW = [[255, 110, 185], [255, 160, 90], [255, 215, 70], [90, 220, 150], [90, 175, 255], [165, 120, 255]];
@@ -170,7 +172,7 @@
   }
   var BK = 3;                                // bokeh pictures are drawn big (BK times a sequin's), so their rim stays crisp
   C.BOKEH_UNIT = SP * BK;                    // (a bokeh picture is drawn at size / this; the Android app needs it too)
-  function bokehImage(col) {                 // a piece right in front of the camera: a round light with a brighter rim
+  function bokehImage(col, holo) {           // a piece right in front of the camera: a round light with a brighter rim
     var n = (SP + 2 * PAD) * BK, c = canvas(n), g = c.getContext("2d"), m = n / 2, r = m - 4 * BK;
     var lc = mixc(col, WHITE, 0.2), rim = mixc(col, WHITE, 0.6);
     var rg = g.createRadialGradient(m, m, 0, m, m, r);
@@ -178,6 +180,13 @@
     rg.addColorStop(0.93, css(rim, 0.95)); rg.addColorStop(0.975, css(rim, 0.75)); rg.addColorStop(1, css(lc, 0));
     g.fillStyle = rg;
     g.beginPath(); g.arc(m, m, r, 0, TAU); g.fill();
+    if (holo && g.createConicGradient) {      // holographic: rainbow colours all round it
+      var cg = g.createConicGradient(0, m, m);
+      ["#ff8fd0", "#ffe58a", "#8ff5c8", "#8fc8ff", "#d29bff", "#ff8fd0"].forEach(function (s, i) { cg.addColorStop(i / 5, s); });
+      g.globalCompositeOperation = "source-atop"; g.globalAlpha = 0.6;
+      g.fillStyle = cg; g.fillRect(0, 0, n, n);
+      g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+    }
     return blurImage(c, 1.5);
   }
   var SOFT = { sequin: [0, 3, 6], glitter: [0, 10, 18] };   // how soft the pieces behind are (Soft, Dreamy)
@@ -378,7 +387,7 @@
     var nSeq = o.jar ? Math.round([0, 18, 36, 64][o.sequins | 0] * area) : 0, nGl = o.jar ? Math.round([0, 120, 260, 460][o.glitter | 0] * area) : 0;
     var nTr = o.jar ? Math.round([0, 2.5, 5, 8][o.trinkets | 0] * area) : 0;
     var key = [w, h, D.seed, nSeq, nGl, o.settle, o.water, o.water_lvl].join("|") + (nTr ? "|" + nTr : "");
-    var look = [key, o.shapes, o.palette, o.jar ? o.dof | 0 : 0, o.bubble_col, o.bubble_shape, o.water_sparkle, o.water_holo].join("|") + (nTr ? "|" + o.tkinds + "|" + o.tfinish + "|" + (o.jar_mine ? this.mineKinds().join() + o.mine_style : "") : "");
+    var look = [key, o.shapes, o.palette, o.jar ? o.dof | 0 : 0, o.bubble_col, o.bubble_shape, o.water_sparkle, o.water_holo, o.light_col].join("|") + (nTr ? "|" + o.tkinds + "|" + o.tfinish + "|" + (o.jar_mine ? this.mineKinds().join() + o.mine_style : "") : "");
     this.base = base;
     if (key !== this.key) {                  // (a shake in the middle carries on if the jar is just as big)
       var keep = this.cur && this.items.length === nSeq + nGl + nTr && this.key.split("|").slice(0, 2).join() === key.split("|").slice(0, 2).join();
@@ -489,7 +498,7 @@
     var kinds = String(o.shapes || "").split(",").filter(function (k) { return C.JAR_SHAPES.some(function (s) { return s[0] === k; }); });
     if (!kinds.length) kinds = ["dot"];
     var cols = this.palette(o.palette), rs = new C.PyRandom(D.seed * 271 + 3), cache = {};
-    var dof = o.jar ? clamp(o.dof | 0, 0, 2) : 0, rz = new C.PyRandom(D.seed * 389 + 17), near = 0;   // (depth: its own dice)
+    var dof = o.jar ? clamp(o.dof | 0, 0, 2) : 0, rz = new C.PyRandom(D.seed * 389 + 17), near = 0, rl = new C.PyRandom(D.seed * 733 + 1);   // (depth: its own dice)
     function img(kind, ci, side, lvl) {
       var k = kind + ci + side + (lvl || "");
       if (!cache[k]) cache[k] = lvl ? blurImage(img(kind, ci, side), SOFT[kind === "glitter" ? "glitter" : "sequin"][lvl]) : sequinImage(kind, cols[ci], side);
@@ -546,7 +555,10 @@
       it.fl = flash(kind, lvl);
       if (!it.gl && !sh.holo[kind]) sh.holo[kind] = sequinImage(kind, WHITE, "holo");
       it.holo = it.gl || lvl ? null : sh.holo[kind];
-      it.bokeh = it.near ? (cache["bokeh" + ci] || (cache["bokeh" + ci] = bokehImage(cols[ci]))) : null;
+      if (!it.near) it.bokeh = null;
+      else if (o.light_col === "rainbow") { var li = rl.randrange(0, LIGHT_RAINBOW.length); it.bokeh = cache["bokehR" + li] || (cache["bokehR" + li] = bokehImage(LIGHT_RAINBOW[li])); }
+      else if (o.light_col === "holo") it.bokeh = cache.bokehH || (cache.bokehH = bokehImage([255, 240, 250], true));
+      else it.bokeh = cache["bokeh" + ci] || (cache["bokeh" + ci] = bokehImage(cols[ci]));
     });
     this.nearN = near;
   };

@@ -92,6 +92,11 @@
         }),
         shoot: L.shoot,
         sheenUnder: true,                     // (the stickers carry their own sheen: it is drawn under them)
+        windows: (D.windows || []).map(function (r) {   // the picture windows: every frame, and how fast a GIF plays
+          var a = C.WIN_ANIM && C.WIN_ANIM[r.id];
+          if (!a || !a.frames.length) return null;
+          return { x: r.x, y: r.y, w: r.w, h: r.h, bob: r.bob, ph: r.ph, dur: a.dur, frames: a.frames.map(function (c) { return small(c); }) };
+        }).filter(function (r) { return r; }),
         split: D.split || 0,
         glitches: L.glitches.map(function (e) {
           return { at: e.at, len: e.len, strips: e.strips.map(function (q) {

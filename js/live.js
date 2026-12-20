@@ -214,6 +214,7 @@
     if (this.under) g.drawImage(this.under.c, this.under.x, this.under.y);
     if (this.scenePlan) { this.drawScene(g, still ? 0 : u, w); g.setTransform(S, 0, 0, S, ox, oy); }
     if (this.sheen) g.drawImage(this.sheen.c, this.sheen.x, this.sheen.y);   // (the stickers carry their own: see load)
+    if (D.windows && D.windows.length) this.drawWindows(g, t, u, still);
     if (jar) { jar.drawBehind(g, t, S, ox, oy); g.setTransform(S, 0, 0, S, ox, oy); }
     this.drawParticles(g, u, Lv, w, h, S, ox, oy);
     this.drawSprites(g, u, t, Lv, S, ox, oy);
@@ -263,6 +264,15 @@
       }
       g.globalAlpha = 1;
     }
+  };
+  // the picture windows (app.js makes their frames: CW.WIN_ANIM): a GIF plays at its own pace, the windows float gently
+  L.drawWindows = function (g, t, u, still) {
+    this.data.windows.forEach(function (r) {
+      var a = C.WIN_ANIM && C.WIN_ANIM[r.id], n = a ? a.frames.length : 0;
+      if (!n) return;
+      var i = n > 1 && !still ? floor(t / a.dur) % n : 0, y = r.y + (still ? 0 : r.bob * sin(TAU * u + r.ph));
+      g.drawImage(a.frames[i], r.x - r.w / 2, y - r.h / 2, r.w, r.h);
+    });
   };
   L.drawSceneLayer = function (g, Ly, u) {
     var a = C.sceneAlpha(Ly, u);

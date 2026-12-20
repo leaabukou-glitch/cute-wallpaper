@@ -22,6 +22,9 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
 - writing-paper lines, patterns and frames, a name tag with a logo, a desk card with encouragements, a mood row and reminders;
   on a phone picture the tag and the card keep clear of the clock and the app dock, and the card steps out of the tag's way
 - your own pictures as stickers (a PNG with a see-through background is cut out along its outline)
+- picture windows: up to three cut-outs (cloud, heart, star, circle, rounded square, arch, rainbow, flower) with your
+  own picture or GIF inside - a GIF plays on the live wallpaper; the stickers keep out of them. The pictures are kept
+  in the browser's own database (IndexedDB) and are never part of links
 - favourites, and links to a design
 - Live: stickers bob, float, swim, flap and blink, the waves roll like the sea (or sway gently), bubbles / snow / petals
   drift by and glints twinkle; every sticker carries its own foil and shine as it moves
