@@ -21,13 +21,17 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   neon, gold ...); the foil over everything, only the stickers or only the background; light and shade in each wave
 - outline effects - rainbow, glossy, holographic, dichroic, neon glow - for the stickers, the name tag, the jar's
   trinkets and charms and the picture windows
-- new frames: a trading card (with the name tag's words on its name plate), a game console, a retro TV, fancy gold;
+- new frames: a trading card (with the name tag's words on its name plate, at the bottom or on top), a game console,
+  a retro TV, a fancy frame (gold, silver, rose gold, pink, lilac, mint, sky blue or rainbow; hearts, stars, flowers,
+  moons, butterflies, the theme's stickers or your own pictures in its corners), each with a sheen (holographic,
+  glossy, glitter, pearl);
   in the live wallpaper the frame can lie under the glitter jar's water
 - writing-paper lines, patterns and frames, a name tag with a logo, a desk card with encouragements, a mood row and reminders;
   on a phone picture the tag and the card keep clear of the clock and the app dock, and the card steps out of the tag's way
 - your own pictures as stickers (a PNG with a see-through background is cut out along its outline)
 - picture windows: up to three cut-outs (cloud, heart, star, circle, rounded square, arch, rainbow, flower) with your
-  own picture or GIF inside - a GIF plays on the live wallpaper; the stickers keep out of them. The pictures are kept
+  own picture or GIF inside - a GIF plays on the live wallpaper; the stickers keep out of them. Move each window by hand,
+  and zoom and move the picture inside it. The pictures are kept
   in the browser's own database (IndexedDB) and are never part of links
 - favourites, and links to a design
 - Live: stickers bob, float, swim, flap and blink, the waves roll like the sea (or sway gently), bubbles / snow / petals

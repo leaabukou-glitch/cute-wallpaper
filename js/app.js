@@ -336,7 +336,8 @@
       default: return [circlePoly(0, 0, 1)];
     }
   }
-  function composeWindow(src, shape, rimName, W) {   // the window's frames: its edge, a soft shadow, your picture inside
+  function composeWindow(src, shape, rimName, W, view) {   // the window's frames: its edge, a soft shadow, your picture inside
+    view = view || { px: 0, py: 0, zoom: 1 };     // (the picture inside moved and zoomed by hand)
     var polys = windowPolys(shape), x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     polys.forEach(function (q) { q.forEach(function (v) { x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); }); });
     var m = Math.round(W * 0.05), iw = W - 2 * m, k = iw / (x1 - x0), ih = (y1 - y0) * k, H = Math.round(ih + 2 * m), path = new Path2D();
@@ -365,12 +366,14 @@
     if (rimName === "Neon glow") { bg.shadowColor = "rgba(255,60,200,0.9)"; bg.shadowBlur = W * 0.05; bg.shadowOffsetY = 0; }
     bg.drawImage(rim, 0, 0);
     var frames = src.frames.map(function (f) {
-      var c = cv(), g = c.getContext("2d"), fk = Math.max(iw / f.width, ih / f.height), dw = f.width * fk, dh = f.height * fk;
+      var c = cv(), g = c.getContext("2d"), fk = Math.max(iw / f.width, ih / f.height) * Math.max(1, view.zoom || 1), dw = f.width * fk, dh = f.height * fk;
+      var rx = (dw - iw) / 2, ry = (dh - ih) / 2;   // (panning stops at the picture's edge; with no room left it may move a little)
+      var ox2 = (view.px || 0) * (rx > 0.02 * iw ? rx : 0.2 * iw), oy2 = (view.py || 0) * (ry > 0.02 * ih ? ry : 0.2 * ih);
       g.drawImage(base, 0, 0);
       g.save();
       g.clip(path);
       g.fillStyle = "#fff4fa"; g.fillRect(0, 0, W, H);
-      g.drawImage(f, m + (iw - dw) / 2, m + (ih - dh) / 2, dw, dh);
+      g.drawImage(f, m + (iw - dw) / 2 + ox2, m + (ih - dh) / 2 + oy2, dw, dh);
       var gl = g.createRadialGradient(m + 0.25 * iw, m + 0.2 * ih, 0, m + 0.25 * iw, m + 0.2 * ih, 0.45 * Math.max(iw, ih));
       gl.addColorStop(0, "rgba(255,255,255,0.22)"); gl.addColorStop(1, "rgba(255,255,255,0)");
       g.fillStyle = gl; g.fillRect(0, 0, W, H);    // (a soft shine, like glass)
@@ -382,7 +385,8 @@
   function updateWindows() {                 // (called before every redraw) makes the windows whose settings changed
     [1, 2, 3].forEach(function (n) {
       var id = "win" + n, shape = state["w" + n + "_shape"], pic = state["w" + n + "_pic"], rim = state["w" + n + "_rim"];
-      var key = shape && shape !== "Off" && pic ? [shape, pic, rim].join("|") : "";
+      var view = { px: (+state["w" + n + "_px"] || 0) / 100, py: (+state["w" + n + "_py"] || 0) / 100, zoom: (+state["w" + n + "_zoom"] || 100) / 100 };
+      var key = shape && shape !== "Off" && pic ? [shape, pic, rim, view.px, view.py, view.zoom].join("|") : "";
       if (key && !WIN_SRC[pic]) {
         if (!winLoading[pic]) winLoading[pic] = loadWindowPic(pic).then(function (src) { WIN_SRC[pic] = src; syncUI(); changed(0); },
                                                                    function () { say("a window's picture is gone - please choose it again"); });
@@ -395,9 +399,9 @@
         if (C.IMAGES[id]) { delete C.IMAGES[id]; quick.images({}, [id]); big.images({}, [id]); }
         return;
       }
-      var src = WIN_SRC[pic], gif = src.frames.length > 1, anim = composeWindow(src, shape, rim, gif ? 400 : 900);
+      var src = WIN_SRC[pic], gif = src.frames.length > 1, anim = composeWindow(src, shape, rim, gif ? 400 : 900, view);
       C.WIN_ANIM[id] = { frames: anim.frames, dur: src.dur || 1 };
-      var still = gif ? composeWindow({ frames: [src.frames[0]] }, shape, rim, 900).frames[0] : anim.frames[0];
+      var still = gif ? composeWindow({ frames: [src.frames[0]] }, shape, rim, 900, view).frames[0] : anim.frames[0];
       var px = still.getContext("2d").getImageData(0, 0, still.width, still.height).data;
       C.IMAGES[id] = { w: still.width, h: still.height, px: new Uint8Array(px.buffer), v: Date.now(), name: "window " + n };
       shareImages([id]);
@@ -438,7 +442,12 @@
       select({ k: p + "shape", l: "Shape", o: C.WIN_SHAPES }),
       el("div", { class: "field filepick" }, [pick, clear, name, file]),
       select({ k: p + "pos", l: "Where", o: C.WIN_POS }),
+      slider({ k: p + "dx", l: "Move it left / right", lo: -50, hi: 50, st: 1, u: "%" }),
+      slider({ k: p + "dy", l: "Move it up / down", lo: -50, hi: 50, st: 1, u: "%" }),
       slider({ k: p + "size", l: "Size", lo: 15, hi: 95, st: 5, u: "%" }),
+      slider({ k: p + "zoom", l: "Picture zoom", lo: 100, hi: 300, st: 5, u: "%" }),
+      slider({ k: p + "px", l: "Picture inside: left / right", lo: -100, hi: 100, st: 5, u: "%" }),
+      slider({ k: p + "py", l: "Picture inside: up / down", lo: -100, hi: 100, st: 5, u: "%" }),
       select({ k: p + "rim", l: "Edge", o: C.WIN_RIMS })]);
   }
 
@@ -556,11 +565,15 @@
       { t: "slider", k: "pattern_size", l: "Pattern size", lo: 30, hi: 250, st: 10, u: "%" },
       { t: "slider", k: "pattern_str", l: "Pattern strength", lo: 5, hi: 100, st: 5, u: "%" },
       { t: "head", l: "Frame (around the edge)" },
-      { t: "select", k: "frame", l: "Style", o: C.FRAMES },
+      { t: "select", k: "frame", l: "Style", o: C.FRAMES, names: { "Fancy gold": "Fancy (gold, silver, rainbow ...)" } },
       { t: "select", k: "frame_col", l: "Colour", o: C.DECO_COLOURS },
       { t: "slider", k: "frame_w", l: "Frame width", lo: 30, hi: 250, st: 10, u: "%" },
       { t: "check", k: "frame_under", l: "Live wallpaper: the frame under the glitter jar's water" },
-      { t: "note", l: "Trading card puts the name tag's words on its name plate. Game console, Retro TV and Fancy gold make the whole picture their screen." }]],
+      { t: "note", l: "Trading card puts the name tag's words on its name plate (at the bottom, or on top). Game console, Retro TV and Fancy make the whole picture their screen." },
+      { t: "select", k: "frame_sheen", l: "Frame sheen (the new frames)", o: C.FRAME_SHEENS },
+      { t: "select", k: "frame_metal", l: "Fancy frame: metal", o: C.FRAME_METALS },
+      { t: "select", k: "frame_orn", l: "Fancy frame: ornaments", o: C.FRAME_ORNAMENTS },
+      { t: "slider", k: "frame_orn_size", l: "Fancy frame: ornament size", lo: 50, hi: 250, st: 10, u: "%" }]],
     ["mine", "Mine", [
       { t: "note", l: "Your own pictures become stickers. A picture with a see-through background (PNG) is cut out along its outline." },
       { t: "mine" },

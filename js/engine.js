@@ -27,8 +27,11 @@
   C.LOGOS = ["None"].concat(Object.keys(C.LOGO_MAKERS), ["My PNG file"]);
   C.PATTERNS = ["Off", "Polka dots", "Hearts", "Stars", "Stripes", "Checkerboard", "Gingham"];
   var SURPRISE_FRAMES = ["Off", "Rounded card", "Scalloped", "Stitched", "Pixel", "Hearts", "Taped corners"];   // (the desktop app's: Surprise me picks these)
-  C.FRAMES = ["Off", "Rounded card", "Scalloped", "Stitched", "Pixel", "Hearts", "Taped corners", "Trading card", "Game console",
-              "Retro TV", "Fancy gold"];
+  C.FRAMES = ["Off", "Rounded card", "Scalloped", "Stitched", "Pixel", "Hearts", "Taped corners", "Trading card",
+              "Trading card (name on top)", "Game console", "Retro TV", "Fancy gold"];
+  C.FRAME_METALS = ["Gold", "Silver", "Rose gold", "Pink", "Lilac", "Mint", "Sky blue", "Rainbow"];
+  C.FRAME_SHEENS = ["None", "Holographic", "Glossy", "Glitter", "Pearl"];
+  C.FRAME_ORNAMENTS = ["Hearts", "Stars", "Flowers", "Moons", "Butterflies", "Theme stickers", "My pictures", "Pearls only"];
   C.DECO_COLOURS = ["Auto", "White", "Pink", "Mint", "Blue", "Dark"];
   var DECO_RGB = { "White": [255, 255, 255], "Pink": [255, 150, 190], "Mint": [150, 225, 195], "Blue": [140, 195, 250], "Dark": [60, 40, 90] };
   C.CARD_POS = ["Top right", "Top left", "Bottom right", "Bottom left", "Middle right", "Middle left"];
@@ -80,6 +83,8 @@
       var ww = q.size * Math.min(w, h), hh = ww * im.h / im.w, pos = q.pos || "Middle centre", mx = 0.03 * w;
       var x = pos.indexOf("left") >= 0 ? mx + ww / 2 : pos.indexOf("right") >= 0 ? w - mx - ww / 2 : w / 2;
       var y = pos.indexOf("Top") === 0 ? (tall ? 0.09 : 0.05) * h + hh / 2 : pos.indexOf("Bottom") === 0 ? h - (tall ? 0.16 : 0.06) * h - hh / 2 : h / 2;
+      x += (q.dx || 0) * w; y += (q.dy || 0) * h;   // (moved by hand)
+      x = ww < w ? Math.max(ww / 2, Math.min(w - ww / 2, x)) : w / 2;
       y = Math.max(hh / 2, Math.min(h - hh / 2, y));
       out.push({ id: "win" + q.n, x: x, y: y, w: ww, h: hh, bob: cfg.win_float ? 0.008 * h : 0, ph: q.n * 2.1 });
     });
@@ -104,6 +109,9 @@
     base: "pink", cols: null, seed: 1, res: "This screen", kinds: null, zones: [],
     smooth: 0, wave_shade: 0, waves: 8, wave: 100, size: 100, big: 100, tiny: 100, huge: 0, faces: true,
     outline: "Like the theme", foil_on: "Everything", outline_fx: "None", tag_fx: "None", frame_under: false,
+    frame_metal: "Gold", frame_sheen: "None", frame_orn: "Hearts", frame_orn_size: 100,
+    w1_dx: 0, w1_dy: 0, w1_px: 0, w1_py: 0, w1_zoom: 100, w2_dx: 0, w2_dy: 0, w2_px: 0, w2_py: 0, w2_zoom: 100,
+    w3_dx: 0, w3_dy: 0, w3_px: 0, w3_py: 0, w3_zoom: 100,
     w1_shape: "Off", w1_pic: "", w1_pos: "Middle centre", w1_size: 50, w1_rim: "White",
     w2_shape: "Off", w2_pic: "", w2_pos: "Top right", w2_size: 35, w2_rim: "White",
     w3_shape: "Off", w3_pic: "", w3_pos: "Bottom left", w3_size: 35, w3_rim: "White", win_float: true, win_calm: true,
@@ -292,7 +300,7 @@
     return L;
   }
   function tagLayout(cfg) {
-    if (cfg.frame === "Trading card") return null;   // (the name is on the card's name plate)
+    if (cfg.frame && cfg.frame.indexOf("Trading card") === 0) return null;   // (the name is on the card's name plate)
     var text = (cfg.tag || "").trim(), tc = text ? textCells(text) : [[], 0, 0], hasLogo = logoWanted(cfg);
     if (tc[1] <= 0 && !hasLogo) return null;
     var cell = Math.max(2.0, 4.0 * (cfg.tag_size === undefined ? 1.0 : cfg.tag_size) * Math.min(cfg.w / 1920.0, cfg.h / 1080.0)), L;
@@ -1028,25 +1036,29 @@
   function newFrame(pic, cfg, k, style, t, col) {
     var w = pic.w, h = pic.h, i, W, x, y;
     var dark = [36, 30, 48];
-    if (style === "Trading card") {          // like a collectible card: a foil border, a fine line, a name plate, a tab, an emblem
-      var b1 = t * 1.05, auto = cfg.frame_col === "Auto";
+    if (style.indexOf("Trading card") === 0) {   // like a collectible card: a foil border, a fine line, a name plate, a tab, an emblem
+      var b1 = t * 1.05, auto = cfg.frame_col === "Auto", onTop = style !== "Trading card", tall = cfg.phone_safe && h >= 1.6 * w;
       W = Win(pic, b1, b1, b1, b1, t * 0.35);
-      bandAround(pic, W, function (x, y) {
+      bandAround(pic, W, sheened(cfg, w, h, function (x, y) {
         var v = 0.5 + 0.5 * Math.sin((x + y) / (0.05 * w));
         if (!auto) return mix(mix(col, [90, 70, 110], 0.18), mix(col, WHITE, 0.5), v);
         return mix(mix([190, 196, 216], [252, 252, 255], v), rgb255(C.hsvToRgb((((x - y) / (0.8 * w)) % 1 + 1) % 1, 0.25, 1)), 0.4);
-      });
+      }));
       ringAround(pic, W, Math.max(1.5, t * 0.16), 0, dark);
-      var tw = t * 0.9, ty0 = b1 + 0.07 * h, ty1 = b1 + 0.33 * h, tcx = w - b1 - tw * 0.05;
+      var tw = t * 0.9, ty0 = onTop ? h * 0.58 : b1 + 0.07 * h, ty1 = onTop ? h * 0.84 : b1 + 0.33 * h, tcx = onTop ? b1 + tw * 0.05 : w - b1 - tw * 0.05;
       pic.draw(C.rrect(tcx, (ty0 + ty1) / 2, tw / 2, (ty1 - ty0) / 2, tw * 0.15), WHITE, 1.0, 0, 0, 1.0, 1.0, 0.0, Math.max(1, t * 0.06));
       pic.draw(C.rrect(tcx, (ty0 + ty1) / 2, tw / 2, (ty1 - ty0) / 2, tw * 0.15), dark, 1.0, 0, 0, 1.0, 1.0, 0.0);
       for (i = 0; i < 3; i++) pic.draw(star(0, 0, 1.0, 5, 0.5, 0.1), WHITE, 0.9, tcx, ty0 + (ty1 - ty0) * (0.25 + 0.25 * i), tw * 0.22, 1.0, 0.0);
-      var ph = t * 1.5, px0 = b1 + t * 0.6, px1 = w * 0.74, pyc = h - b1 - t * 0.1;
-      var plate = C.polygon([[px0, pyc - ph / 2], [px1, pyc - ph / 2], [px1 - ph * 0.45, pyc + ph / 2], [px0, pyc + ph / 2]], t * 0.08);
+      var ph = t * 1.5, px0 = b1 + t * 0.6, px1 = w * 0.74, pyc = h - b1 - t * 0.1, plate;
+      if (onTop) {                            // in the upper right corner (below the phone's clock bar)
+        px0 = w * 0.3; px1 = w - b1 - t * 0.6; pyc = Math.max(b1 + ph * 0.5 + t * 0.15, tall ? 0.062 * h : 0);
+        plate = C.polygon([[px0 + ph * 0.45, pyc - ph / 2], [px1, pyc - ph / 2], [px1, pyc + ph / 2], [px0, pyc + ph / 2]], t * 0.08);
+      } else plate = C.polygon([[px0, pyc - ph / 2], [px1, pyc - ph / 2], [px1 - ph * 0.45, pyc + ph / 2], [px0, pyc + ph / 2]], t * 0.08);
       pic.draw(plate, WHITE, 1.0, 0, 0, 1.0, 1.0, 0.0, Math.max(1.5, t * 0.1));
       pic.draw(plate, dark, 1.0, 0, 0, 1.0, 1.0, 0.0);
-      plateText(pic, (cfg.tag || "").trim(), px0 + t * 0.3, pyc - ph / 2, px1 - ph * 0.6, pyc + ph / 2, WHITE);
-      var ex = w - b1 - t * 1.6, ey = h - b1 - t * 0.3, er = t * 1.25;
+      if (onTop) plateText(pic, (cfg.tag || "").trim(), px0 + ph * 0.6, pyc - ph / 2, px1 - t * 0.3, pyc + ph / 2, WHITE);
+      else plateText(pic, (cfg.tag || "").trim(), px0 + t * 0.3, pyc - ph / 2, px1 - ph * 0.6, pyc + ph / 2, WHITE);
+      var ex = onTop ? b1 + t * 1.6 : w - b1 - t * 1.6, ey = h - b1 - t * 0.3, er = t * 1.25;
       pic.draw(DOT, WHITE, 1.0, ex, ey, er + Math.max(1.5, t * 0.1), 1.0, 0.0);
       pic.draw(DOT, dark, 1.0, ex, ey, er, 1.0, 0.0);
       pic.draw(DOT, [228, 230, 240], 1.0, ex, ey, er * 0.78, 1.0, 0.0);
@@ -1055,7 +1067,7 @@
     } else if (style === "Game console") {   // a handheld game console: the picture is its screen
       var body = auto2(cfg, col, [205, 185, 245]), side = t * 1.25, top = t * 1.45, bot = Math.min(0.24 * h, t * 5.2);
       W = Win(pic, side, top, side, bot, t * 0.5);
-      bandAround(pic, W, function (x, y) { return mix(mix(body, WHITE, 0.28), mix(body, [80, 60, 110], 0.14), y / h); });
+      bandAround(pic, W, sheened(cfg, w, h, function (x, y) { return mix(mix(body, WHITE, 0.28), mix(body, [80, 60, 110], 0.14), y / h); }));
       ringAround(pic, W, t * 0.45, 0, [74, 66, 98]);
       pic.draw(DOT, [255, 90, 150], 1.0, side * 0.55, top + t * 1.1, t * 0.16, 1.0, 0.0);
       pic.draw(DOT, [255, 200, 225], 0.8, side * 0.55 - t * 0.04, top + t * 1.06, t * 0.06, 1.0, 0.0);
@@ -1077,7 +1089,7 @@
     } else if (style === "Retro TV") {       // an old TV: a round-cornered screen, a speaker and two knobs below
       var tv = auto2(cfg, col, [255, 190, 210]), s2 = t * 1.5, botT = Math.min(0.2 * h, t * 3.6);
       W = Win(pic, s2, s2, s2, botT, t * 1.9);
-      bandAround(pic, W, function (x, y) { return mix(mix(tv, WHITE, 0.2), mix(tv, [90, 60, 100], 0.12), 0.5 + 0.5 * Math.sin(y / (0.012 * h) + x / (0.3 * w))); });
+      bandAround(pic, W, sheened(cfg, w, h, function (x, y) { return mix(mix(tv, WHITE, 0.2), mix(tv, [90, 60, 100], 0.12), 0.5 + 0.5 * Math.sin(y / (0.012 * h) + x / (0.3 * w))); }));
       for (i = 1; i <= 6; i++) ringAround(pic, W, 0, -i * t * 0.12, [20, 10, 30], 0.045);   // the screen's soft dark edge
       ringAround(pic, W, t * 0.35, 0, [62, 48, 74]);
       var ky = h - botT * 0.5, kr = Math.min(botT * 0.26, 0.07 * w);
@@ -1089,30 +1101,93 @@
         pic.draw(capsule(0, 0, 0, -kr * 0.62, kr * 0.09), [70, 56, 84], 1.0, kx, ky, 1.0, Math.cos(a), Math.sin(a));
       });
       for (y = 0; y < 3; y++) for (x = 0; x < 9; x++) pic.draw(DOT, [70, 50, 84], 0.55, s2 + t * 0.9 + x * (w * 0.4 / 9), ky + (y - 1) * kr * 0.55, kr * 0.11, 1.0, 0.0);
-    } else if (style === "Fancy gold") {     // an ornate gold frame: ridges, a row of pearls, hearts in the corners
-      var g1 = t * 1.35;
+    } else if (style === "Fancy gold") {     // an ornate frame: ridges in a metal, a row of pearls, ornaments in the corners
+      var g1 = t * 1.35, met = METALS[cfg.frame_metal] || METALS.Gold, rainbow = cfg.frame_metal === "Rainbow";
       W = Win(pic, g1, g1, g1, g1, t * 0.6);
-      bandAround(pic, W, function (x, y) {
+      bandAround(pic, W, sheened(cfg, w, h, function (x, y) {
         var d = sdBox(x, y, W.cx, W.cy, W.hw, W.hh, W.r), rg = 0.5 + 0.5 * Math.cos(d / g1 * Math.PI * 3.2), sh = 0.5 + 0.5 * Math.sin((x - y) / (0.08 * w));
-        return mix(mix([176, 124, 40], [255, 226, 135], rg), [255, 245, 200], 0.18 * sh);
-      });
-      ringAround(pic, W, Math.max(1.5, t * 0.12), 0, [130, 86, 26]);
+        var lo = met[0], hi = met[1];
+        if (rainbow) {
+          var cc = rgb255(C.hsvToRgb(((Math.atan2(y - h / 2, x - w / 2) / (2 * Math.PI)) % 1 + 1) % 1, 0.5, 1));
+          lo = mix(cc, [90, 60, 110], 0.3); hi = mix(cc, WHITE, 0.45);
+        }
+        return mix(mix(lo, hi, rg), [255, 250, 235], 0.18 * sh);
+      }));
+      ringAround(pic, W, Math.max(1.5, t * 0.12), 0, met[2]);
       var pr = Math.max(1.5, t * 0.11), gap = t * 0.62, off = g1 * 0.5;
       for (x = g1 + gap; x < w - g1 - gap / 2; x += gap) { pic.draw(DOT, [255, 250, 238], 1.0, x, off, pr, 1.0, 0.0); pic.draw(DOT, [255, 250, 238], 1.0, x, h - off, pr, 1.0, 0.0); }
       for (y = g1 + gap; y < h - g1 - gap / 2; y += gap) { pic.draw(DOT, [255, 250, 238], 1.0, off, y, pr, 1.0, 0.0); pic.draw(DOT, [255, 250, 238], 1.0, w - off, y, pr, 1.0, 0.0); }
-      [[g1 * 0.5, g1 * 0.5], [w - g1 * 0.5, g1 * 0.5], [g1 * 0.5, h - g1 * 0.5], [w - g1 * 0.5, h - g1 * 0.5], [w / 2, g1 * 0.5]].forEach(function (q, j) {
-        var hs = t * (j === 4 ? 1.05 : 0.8);
-        pic.draw(C.heart(0, 0, 1.0), [130, 86, 26], 1.0, q[0], q[1], hs * 1.18, 1.0, 0.0);
-        pic.draw(C.heart(0, 0, 1.0), [255, 214, 110], 1.0, q[0], q[1], hs, 1.0, 0.0);
-        pic.draw(DOT, [255, 246, 210], 0.8, q[0] - hs * 0.32, q[1] - hs * 0.3, hs * 0.16, 1.0, 0.0);
-      });
+      if (cfg.frame_orn !== "Pearls only") {
+        var osz = t * 0.8 * (cfg.frame_orn_size || 1), oi = Math.max(g1 * 0.5, osz * 1.05), ot = Math.max(g1 * 0.5, osz * 1.25);   // (big ones sit further in)
+        [[oi, oi], [w - oi, oi], [oi, h - oi], [w - oi, h - oi], [w / 2, ot]].forEach(function (q, j) {
+          ornament(pic, cfg, k, cfg.frame_orn || "Hearts", q[0], q[1], osz * (j === 4 ? 1.3 : 1), met, j);
+        });
+      }
     }
+  }
+  var METALS = {                             // [dark ridge, light ridge, edge line] of each metal
+    "Gold": [[176, 124, 40], [255, 226, 135], [130, 86, 26]], "Silver": [[140, 148, 170], [246, 248, 255], [96, 102, 124]],
+    "Rose gold": [[190, 112, 112], [255, 210, 198], [140, 72, 82]], "Pink": [[226, 118, 168], [255, 214, 232], [166, 70, 118]],
+    "Lilac": [[150, 122, 212], [232, 218, 255], [100, 82, 162]], "Mint": [[92, 188, 158], [208, 250, 232], [52, 130, 110]],
+    "Sky blue": [[92, 150, 220], [212, 236, 255], [52, 100, 170]], "Rainbow": [[150, 110, 190], [255, 240, 250], [120, 90, 140]]
+  };
+  function ornament(pic, cfg, k, kind, x, y, hs, met, j) {   // a corner ornament of the fancy frame
+    if (kind === "Hearts" || kind === "Stars") {   // in the frame's metal
+      var sh = kind === "Hearts" ? C.heart(0, 0, 1.0) : star(0, 0, 1.0, 5, 0.5, 0.15);
+      pic.draw(sh, met[2], 1.0, x, y, hs * 1.18, 1.0, 0.0);
+      pic.draw(sh, mix(met[1], met[0], 0.25), 1.0, x, y, hs, 1.0, 0.0);
+      pic.draw(DOT, [255, 250, 235], 0.8, x - hs * 0.32, y - hs * 0.3, hs * 0.16, 1.0, 0.0);
+      return;
+    }
+    var maker = null;                         // a sticker: one kind, the theme's own, or your pictures from the Mine tab
+    if (kind === "Flowers") maker = C.MAKERS.flower;
+    else if (kind === "Moons") maker = C.MAKERS.moon;
+    else if (kind === "Butterflies") maker = C.MAKERS.butterfly;
+    else if (kind === "Theme stickers" && cfg.bigs.length) maker = new PyRandom(cfg.seed * 977 + j).choice(cfg.bigs);
+    else if (kind === "My pictures" && cfg.mine.length) {
+      var id = cfg.mine[j % cfg.mine.length];
+      try { prepareImage(id); maker = mineMaker(id); } catch (e) { maker = null; }
+    }
+    if (!maker) { ornament(pic, cfg, k, "Hearts", x, y, hs, met, j); return; }
+    var sr = new PyRandom(cfg.seed * 313 + j);
+    sr.faces = cfg.faces;
+    drawStickerPro(pic, maker(sr, cfg.acc), x, y, hs * 1.05, 0.0, Math.max(2.0, 0.07 * hs), k, 0.0, 0.0, WHITE, cfg.outline_fx, (j * 0.21) % 1);
+  }
+  // the new frames' sheen: holographic, glossy, glitter or pearl over the band's own colours
+  function hash2(x, y) {
+    var n = (Math.floor(x) * 374761393 + Math.floor(y) * 668265263) | 0;
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  }
+  function sheened(cfg, w, h, fill) {
+    var sh = cfg.frame_sheen;
+    if (!sh || sh === "None") return fill;
+    return function (x, y) {
+      var c = fill(x, y);
+      if (sh === "Holographic") {
+        var hc = rgb255(C.hsvToRgb((((x + y) / (0.6 * w)) % 1 + 1) % 1, 0.38, 1));
+        return mix(mix(c, hc, 0.42), WHITE, 0.16 * (0.5 + 0.5 * Math.sin((x - y) / (0.04 * w))));
+      }
+      if (sh === "Glossy") {
+        var v = Math.max(0, Math.sin((x - y) / (0.09 * w)));
+        return mix(mix(c, WHITE, 0.12 * (1 - y / h)), WHITE, 0.5 * Math.pow(v, 6));
+      }
+      if (sh === "Pearl") {
+        var q = 0.5 + 0.5 * Math.sin((x + 2 * y) / (0.25 * w));
+        return mix(c, q < 0.5 ? mix([255, 214, 236], WHITE, q * 2) : mix(WHITE, [210, 232, 255], (q - 0.5) * 2), 0.38);
+      }
+      if (sh === "Glitter") {
+        var r = hash2(x, y);
+        return r > 0.94 ? mix(c, r > 0.985 ? WHITE : rgb255(C.hsvToRgb((r * 37) % 1, 0.45, 1)), 0.8) : c;
+      }
+      return c;
+    };
   }
   function auto2(cfg, col, fallback) { return cfg.frame_col === "Auto" ? mix(col, fallback, 0.5) : col; }
   function drawFrame(pic, cfg, k) {
     var style = cfg.frame || "Off";
     if (style === "Off") return;
-    if (["Trading card", "Game console", "Retro TV", "Fancy gold"].indexOf(style) >= 0) {
+    if (["Trading card", "Trading card (name on top)", "Game console", "Retro TV", "Fancy gold"].indexOf(style) >= 0) {
       pic.track = false;
       newFrame(pic, cfg, k, style, frameThickness(cfg) * k, decoColour(cfg, cfg.frame_col, "frame"));
       return;
@@ -1474,6 +1549,7 @@
       bigs: bigs, smalls: smalls,
       pattern: pick(S.pattern, C.PATTERNS, "Off"), pattern_col: S.pattern_col, pattern_size: pc("pattern_size"), pattern_str: pc("pattern_str"),
       frame: pick(S.frame, C.FRAMES, "Off"), frame_col: S.frame_col, frame_w: pc("frame_w"), frame_under: !!S.frame_under,
+      frame_metal: S.frame_metal, frame_sheen: S.frame_sheen, frame_orn: S.frame_orn, frame_orn_size: (parseFloat(S.frame_orn_size) || 100) / 100,
       outline_fx: S.outline_fx, tag_fx: S.tag_fx,
       card: !!S.card, card_pos: pick(S.card_pos, C.CARD_POS, "Top right"), card_style: pick(S.card_style, C.CARD_STYLES, "Yellow note"),
       card_size: pc("card_size"), card_tilt: parseFloat(S.card_tilt), card_tape: !!S.card_tape, card_y: pc("card_y") || 0, phone_safe: S.phone_safe !== false,
@@ -1481,7 +1557,8 @@
       mood_words: S.mood_words || "", rems: [S.rem1, S.rem2, S.rem3, S.rem4],
       mine: (S.mine || "").split("|").filter(function (p) { return p; }), mine_share: pc("mine_share"), mine_tiny: !!S.mine_tiny,
       windows: [1, 2, 3].map(function (n) {
-        return { n: n, shape: S["w" + n + "_shape"], pic: S["w" + n + "_pic"], pos: S["w" + n + "_pos"], size: (parseFloat(S["w" + n + "_size"]) || 45) / 100 };
+        return { n: n, shape: S["w" + n + "_shape"], pic: S["w" + n + "_pic"], pos: S["w" + n + "_pos"], size: (parseFloat(S["w" + n + "_size"]) || 45) / 100,
+                 dx: (parseFloat(S["w" + n + "_dx"]) || 0) / 100, dy: (parseFloat(S["w" + n + "_dy"]) || 0) / 100 };
       }),
       win_float: S.win_float !== false, win_calm: S.win_calm !== false
     };
