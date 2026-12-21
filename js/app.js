@@ -536,6 +536,8 @@
       { t: "slider", k: "tag_size", l: "Tag size", lo: 50, hi: 300, st: 10, u: "%" },
       { t: "slider", k: "tag_y", l: "Move it up or down", lo: -40, hi: 40, st: 1, u: "%" },
       { t: "select", k: "tag_fx", l: "Border effect", o: C.OUTLINE_FX },
+      { t: "slider", k: "tag_x", l: "Move it left / right", lo: -45, hi: 45, st: 1, u: "%" },
+      { t: "select", k: "tag_layer", l: "With a frame", o: C.TAG_LAYERS },
       { t: "select", k: "logo", l: "Logo next to the name", o: C.LOGOS, names: { "My PNG file": "My own picture" } },
       { t: "select", k: "logo_side", l: "Logo side", o: ["Left", "Right"] },
       { t: "logo" },
@@ -576,6 +578,7 @@
       { t: "select", k: "frame_sheen", l: "Frame sheen (the new frames)", o: C.FRAME_SHEENS },
       { t: "select", k: "frame_metal", l: "Fancy frame: metal", o: C.FRAME_METALS },
       { t: "select", k: "frame_orn", l: "Fancy frame: ornaments", o: C.FRAME_ORNAMENTS },
+      { t: "select", k: "frame_orn_mid", l: "Fancy frame: the middle ornament (the phone's camera is there)", o: C.ORN_MID },
       { t: "slider", k: "frame_orn_size", l: "Fancy frame: ornament size", lo: 50, hi: 250, st: 10, u: "%" },
       { t: "button", l: "Shuffle the ornaments", fn: function () { state.frame_orn_seed = 1 + Math.floor(Math.random() * 99999); } }]],
     ["mine", "Mine", [

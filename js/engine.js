@@ -30,6 +30,8 @@
   C.FRAMES = ["Off", "Rounded card", "Scalloped", "Stitched", "Pixel", "Hearts", "Taped corners", "Trading card",
               "Trading card (name on top)", "Game console", "Retro TV", "Fancy gold"];
   C.FRAME_METALS = ["Gold", "Silver", "Rose gold", "Pink", "Lilac", "Mint", "Sky blue", "Rainbow", "My colour"];
+  C.TAG_LAYERS = ["Over the frame", "Under the frame"];
+  C.ORN_MID = ["At the top", "At the bottom", "Both sides of the camera", "None"];   // (the fancy frame's middle ornament)
   C.FRAME_SHEENS = ["None", "Holographic", "Glossy", "Glitter", "Pearl", "Rainbow", "Dichroic"];   // (also the pattern's)
   C.FRAME_ORNAMENTS = ["Hearts", "Stars", "Flowers", "Moons", "Butterflies", "Theme stickers", "My pictures", "Shuffle (a mix)", "Pearls only"];
   C.DECO_COLOURS = ["Auto", "White", "Pink", "Mint", "Blue", "Dark"];
@@ -119,7 +121,7 @@
     holo: 35, glass: 0, shine: 35, chrome: 0, glitter: 0,
     scan: 0, split: 0, glitch: 0, grain: 0, vig: 0, horizon: false, scene: "Off", scene_cols: "The scene's own", scene_stk: "Fewer",
     scene_sky: "Smiling sun", scene_mid: "Drifting clouds", scene_gnd: "Flower meadow", scene_fx: "Nothing",
-    tag: "", tag_pos: "Bottom right", tag_size: 100, tag_y: 0, logo: "None", logo_side: "Left", logo_file: "",
+    tag: "", tag_pos: "Bottom right", tag_size: 100, tag_y: 0, tag_x: 0, tag_layer: "Over the frame", frame_orn_mid: "At the top", logo: "None", logo_side: "Left", logo_file: "",
     paper: "Off", paper_col: "Auto", paper_gap: 56, paper_str: 45, paper_thick: 100,
     pattern: "Off", pattern_col: "Auto", pattern_size: 100, pattern_str: 55, frame: "Off", frame_col: "Auto", frame_w: 100,
     card: false, card_pos: "Top right", card_style: "Yellow note", card_size: 100, card_tilt: -2, card_tape: true, card_y: 0, phone_safe: true,
@@ -290,6 +292,7 @@
     var x0 = pos.indexOf("right") >= 0 ? w - mx - tw : pos.indexOf("left") >= 0 ? mx : (w - tw) / 2.0;
     var y0 = pos.indexOf("Bottom") >= 0 ? h - bottom - th : pos.indexOf("Top") >= 0 ? my : (h - th) / 2.0;
     if (cfg.tag_y) y0 = Math.max(0.0, Math.min(h - th, y0 + cfg.tag_y * h));   // moved up or down by hand
+    if (cfg.tag_x) x0 = Math.max(0.0, Math.min(w - tw, x0 + cfg.tag_x * w));   // ... and left or right
     var L = { x0: x0, y0: y0, x1: x0 + tw, y1: y0 + th, cell: cell, cells: cells, logo: null, text_x: x0 + padx, text_y: y0 + (th - hc * cell) / 2.0 };
     if (hasLogo) {
       var lx;
@@ -1129,8 +1132,12 @@
       for (y = g1 + gap; y < h - g1 - gap / 2; y += gap) { pic.draw(DOT, [255, 250, 238], 1.0, off, y, pr, 1.0, 0.0); pic.draw(DOT, [255, 250, 238], 1.0, w - off, y, pr, 1.0, 0.0); }
       if (cfg.frame_orn !== "Pearls only") {
         var osz = t * 0.8 * (cfg.frame_orn_size || 1), oi = Math.max(g1 * 0.5, osz * 1.3), ot = Math.max(g1 * 0.5, osz * 1.45);   // (big ones sit further in)
-        [[oi, oi], [w - oi, oi], [oi, h - oi], [w - oi, h - oi], [w / 2, ot]].forEach(function (q, j) {
-          ornament(pic, cfg, k, cfg.frame_orn || "Hearts", q[0], q[1], osz * (j === 4 ? 1.3 : 1), met, j);
+        var spots = [[oi, oi], [w - oi, oi], [oi, h - oi], [w - oi, h - oi]], mid = cfg.frame_orn_mid || "At the top";
+        if (mid === "At the top") spots.push([w / 2, ot]);
+        else if (mid === "At the bottom") spots.push([w / 2, h - ot]);
+        else if (mid === "Both sides of the camera") spots.push([w / 2 - Math.max(0.12 * w, osz * 1.6), ot], [w / 2 + Math.max(0.12 * w, osz * 1.6), ot]);
+        spots.forEach(function (q, j) {
+          ornament(pic, cfg, k, cfg.frame_orn || "Hearts", q[0], q[1], osz * (j >= 4 ? 1.3 : 1), met, j);
         });
       }
     }
@@ -1585,7 +1592,7 @@
       size: pc("size"), big: pc("big") * sceneStk(S), tiny: pc("tiny") * sceneStk(S), huge: pc("huge") || 0, faces: !!S.faces,
       glass: pc("glass"), holo: pc("holo"), shine: pc("shine"), chrome: pc("chrome"), glitter: pc("glitter"),
       scan: pc("scan"), split: pc("split"), glitch: pc("glitch"), grain: pc("grain"), vig: pc("vig"),
-      horizon: !!S.horizon, scene: C.sceneName ? C.sceneName(S.scene) : "Off", scene_cols: S.scene_cols, zones: (S.zones || []).slice(), tag: S.tag || "", tag_pos: S.tag_pos, tag_size: pc("tag_size"), tag_y: pc("tag_y") || 0,
+      horizon: !!S.horizon, scene: C.sceneName ? C.sceneName(S.scene) : "Off", scene_cols: S.scene_cols, zones: (S.zones || []).slice(), tag: S.tag || "", tag_pos: S.tag_pos, tag_size: pc("tag_size"), tag_y: pc("tag_y") || 0, tag_x: pc("tag_x") || 0, tag_layer: S.tag_layer, frame_orn_mid: S.frame_orn_mid,
       logo: C.LOGOS.indexOf(S.logo) >= 0 ? S.logo : "None", logo_side: S.logo_side, logo_file: S.logo_file || "",
       paper: pick(S.paper, C.PAPER_STYLES, "Off"), paper_col: S.paper_col, paper_gap: parseFloat(S.paper_gap),
       paper_str: pc("paper_str"), paper_thick: pc("paper_thick"), foam: look.foam || null, rims: outlineRims(S, look, acc),
@@ -1649,8 +1656,10 @@
     if (shine > 0) shiny(pic, shine);
     glints(pic, cfg, k);
     if (cfg.glitter > 0) glitter(pic, cfg, k, cfg.glitter);
+    var tagUnder = cfg.tag_layer === "Under the frame";
+    if (tagUnder) drawTag(pic, cfg, k);
     drawFrame(pic, cfg, k);
-    drawTag(pic, cfg, k);
+    if (!tagUnder) drawTag(pic, cfg, k);
     drawCard(pic, cfg, k);
     if (cfg.glitch > 0) glitchBands(pic, cfg.glitch, seed);
     if (cfg.split > 0) rgbSplit(pic, cfg.split);
@@ -1771,10 +1780,16 @@
     out.twinkles = glintSpecs(cfg).map(function (g) { return twinkle(g[0], g[1], g[2], function (p, x, y) { drawGlint(p, g, x, y, g[2]); }); })
       .concat(gl.stars.map(function (q) { return twinkle(q[0], q[1], q[2], function (p, x, y) { drawGlitterStar(p, q, 1.0, x, y, q[2]); }); }));
     var topL = layer(cfg);                    // frame, name tag and desk card
-    if (!cfg.frame_under) drawFrame(topL, cfg, 1.0);
+    var tagUnder = cfg.tag_layer === "Under the frame" && cfg.frame !== "Off";
+    if (!cfg.frame_under) { if (tagUnder) drawTag(topL, cfg, 1.0); drawFrame(topL, cfg, 1.0); }
     out.frameL = null;
-    if (cfg.frame_under && cfg.frame !== "Off") { var fl = layer(cfg); drawFrame(fl, cfg, 1.0); out.frameL = crop(fl); }   // (under the water)
-    drawTag(topL, cfg, 1.0);
+    if (cfg.frame_under && cfg.frame !== "Off") {   // (under the water)
+      var fl = layer(cfg);
+      if (tagUnder) drawTag(fl, cfg, 1.0);
+      drawFrame(fl, cfg, 1.0);
+      out.frameL = crop(fl);
+    }
+    if (!tagUnder) drawTag(topL, cfg, 1.0);
     drawCard(topL, cfg, 1.0);
     out.top = crop(topL);
     var screen = null;                        // scanlines, film grain and dark corners lie over the whole screen
