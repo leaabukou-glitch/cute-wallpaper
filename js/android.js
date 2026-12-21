@@ -145,8 +145,12 @@
             return o;
           }),
           bubbles: J.bubbles, bubble: small(sh.bubble), bubbleImgs: (J.bubbleImgs || []).map(function (c) { return small(c); }),
-          sparks: J.sparks || [], bubbleScale: J.bubbleScale || 1, holoTile: opts.water_holo && sh.holoTile ? file(sh.holoTile) : null,
-          dichroTile: opts.water_dichro && sh.dichroTile ? file(sh.dichroTile) : null, caustic: file(sh.caustic), bokehUnit: C.BOKEH_UNIT
+          sparks: J.sparks || [], sparkImgs: (J.sparkImgs || []).map(function (c) { return small(c); }),
+          bubbleScale: J.bubbleScale || 1, holoTile: opts.water_holo && sh.holoTile ? file(sh.holoTile) : null,
+          dichroTile: opts.water_dichro && sh.dichroTile ? file(sh.dichroTile) : null, caustic: file(sh.caustic), bokehUnit: C.BOKEH_UNIT,
+          glint: (opts.water_holo || opts.water_dichro) && sh.glint ? file(sh.glint) : null, water2: true,   // (water2: the stronger holo / dichroic)
+          dust: J.dust || [], dustImgs: (J.dustImgs || []).map(function (c) { return small(c); }),
+          rays: J.rays || [], ray: J.rays && J.rays.length && sh.ray ? small(sh.ray) : null
         } : null
       };
       var made = S.make();

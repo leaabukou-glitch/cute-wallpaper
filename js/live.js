@@ -222,7 +222,10 @@
     g.setTransform(S, 0, 0, S, ox, oy);
     this.drawTwinkles(g, u, Lv, S, ox, oy);
     if (this.frameL) { g.setTransform(S, 0, 0, S, ox, oy); g.drawImage(this.frameL.c, this.frameL.x, this.frameL.y); }   // (the frame, under the jar's water)
-    if (jar && o.jar) { jar.drawWater(g, t, S, ox, oy); jar.drawFront(g, t, S, ox, oy); }
+    if (jar && o.jar) {                        // (inside the water: the pieces first, so the water colours them)
+      if (jar.inWater() && jar.items.length) jar.drawItems(g, t, false, S, ox, oy);
+      jar.drawWater(g, t, S, ox, oy); jar.drawFront(g, t, S, ox, oy);
+    }
     g.setTransform(S, 0, 0, S, ox, oy);
     if (o.sweep && !still) this.drawSweep(g, u, w, h);
     if (this.shoot && !still) this.drawShootingStar(g, u, w);
