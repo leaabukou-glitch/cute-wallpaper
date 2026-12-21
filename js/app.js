@@ -573,7 +573,8 @@
       { t: "select", k: "frame_sheen", l: "Frame sheen (the new frames)", o: C.FRAME_SHEENS },
       { t: "select", k: "frame_metal", l: "Fancy frame: metal", o: C.FRAME_METALS },
       { t: "select", k: "frame_orn", l: "Fancy frame: ornaments", o: C.FRAME_ORNAMENTS },
-      { t: "slider", k: "frame_orn_size", l: "Fancy frame: ornament size", lo: 50, hi: 250, st: 10, u: "%" }]],
+      { t: "slider", k: "frame_orn_size", l: "Fancy frame: ornament size", lo: 50, hi: 250, st: 10, u: "%" },
+      { t: "button", l: "Shuffle the ornaments", fn: function () { state.frame_orn_seed = 1 + Math.floor(Math.random() * 99999); } }]],
     ["mine", "Mine", [
       { t: "note", l: "Your own pictures become stickers. A picture with a see-through background (PNG) is cut out along its outline." },
       { t: "mine" },
@@ -952,7 +953,7 @@
           : it.t === "note" ? el("p", { class: "note", text: it.l }) : it.t === "head" ? el("h3", { text: it.l })
           : it.t === "button" ? (function () {
               var b = el("button", { type: "button", class: "btn small", text: it.l });
-              b.addEventListener("click", function () { Object.assign(state, it.set); syncUI(); changed(0); });
+              b.addEventListener("click", function () { if (it.fn) it.fn(); else Object.assign(state, it.set); syncUI(); changed(0); });
               return el("div", { class: "row" }, [b]);
             })()
           : it.t === "themes" ? themesBox() : it.t === "colours" ? coloursBox() : it.t === "kinds" ? kindsBox() : it.t === "logo" ? logoBox()

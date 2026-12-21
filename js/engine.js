@@ -31,7 +31,7 @@
               "Trading card (name on top)", "Game console", "Retro TV", "Fancy gold"];
   C.FRAME_METALS = ["Gold", "Silver", "Rose gold", "Pink", "Lilac", "Mint", "Sky blue", "Rainbow"];
   C.FRAME_SHEENS = ["None", "Holographic", "Glossy", "Glitter", "Pearl"];
-  C.FRAME_ORNAMENTS = ["Hearts", "Stars", "Flowers", "Moons", "Butterflies", "Theme stickers", "My pictures", "Pearls only"];
+  C.FRAME_ORNAMENTS = ["Hearts", "Stars", "Flowers", "Moons", "Butterflies", "Theme stickers", "My pictures", "Shuffle (a mix)", "Pearls only"];
   C.DECO_COLOURS = ["Auto", "White", "Pink", "Mint", "Blue", "Dark"];
   var DECO_RGB = { "White": [255, 255, 255], "Pink": [255, 150, 190], "Mint": [150, 225, 195], "Blue": [140, 195, 250], "Dark": [60, 40, 90] };
   C.CARD_POS = ["Top right", "Top left", "Bottom right", "Bottom left", "Middle right", "Middle left"];
@@ -109,7 +109,7 @@
     base: "pink", cols: null, seed: 1, res: "This screen", kinds: null, zones: [],
     smooth: 0, wave_shade: 0, waves: 8, wave: 100, size: 100, big: 100, tiny: 100, huge: 0, faces: true,
     outline: "Like the theme", foil_on: "Everything", outline_fx: "None", tag_fx: "None", frame_under: false,
-    frame_metal: "Gold", frame_sheen: "None", frame_orn: "Hearts", frame_orn_size: 100,
+    frame_metal: "Gold", frame_sheen: "None", frame_orn: "Hearts", frame_orn_size: 100, frame_orn_seed: 0,
     w1_dx: 0, w1_dy: 0, w1_px: 0, w1_py: 0, w1_zoom: 100, w2_dx: 0, w2_dy: 0, w2_px: 0, w2_py: 0, w2_zoom: 100,
     w3_dx: 0, w3_dy: 0, w3_px: 0, w3_py: 0, w3_zoom: 100,
     w1_shape: "Off", w1_pic: "", w1_pos: "Middle centre", w1_size: 50, w1_rim: "White",
@@ -1118,7 +1118,7 @@
       for (x = g1 + gap; x < w - g1 - gap / 2; x += gap) { pic.draw(DOT, [255, 250, 238], 1.0, x, off, pr, 1.0, 0.0); pic.draw(DOT, [255, 250, 238], 1.0, x, h - off, pr, 1.0, 0.0); }
       for (y = g1 + gap; y < h - g1 - gap / 2; y += gap) { pic.draw(DOT, [255, 250, 238], 1.0, off, y, pr, 1.0, 0.0); pic.draw(DOT, [255, 250, 238], 1.0, w - off, y, pr, 1.0, 0.0); }
       if (cfg.frame_orn !== "Pearls only") {
-        var osz = t * 0.8 * (cfg.frame_orn_size || 1), oi = Math.max(g1 * 0.5, osz * 1.05), ot = Math.max(g1 * 0.5, osz * 1.25);   // (big ones sit further in)
+        var osz = t * 0.8 * (cfg.frame_orn_size || 1), oi = Math.max(g1 * 0.5, osz * 1.3), ot = Math.max(g1 * 0.5, osz * 1.45);   // (big ones sit further in)
         [[oi, oi], [w - oi, oi], [oi, h - oi], [w - oi, h - oi], [w / 2, ot]].forEach(function (q, j) {
           ornament(pic, cfg, k, cfg.frame_orn || "Hearts", q[0], q[1], osz * (j === 4 ? 1.3 : 1), met, j);
         });
@@ -1132,10 +1132,17 @@
     "Sky blue": [[92, 150, 220], [212, 236, 255], [52, 100, 170]], "Rainbow": [[150, 110, 190], [255, 240, 250], [120, 90, 140]]
   };
   function ornament(pic, cfg, k, kind, x, y, hs, met, j) {   // a corner ornament of the fancy frame
-    if (kind === "Hearts" || kind === "Stars") {   // in the frame's metal
-      var sh = kind === "Hearts" ? C.heart(0, 0, 1.0) : star(0, 0, 1.0, 5, 0.5, 0.15);
+    var od = new PyRandom(cfg.seed * 977 + (cfg.frame_orn_seed || 0) * 7919 + j);   // (the ornaments' own dice: "Shuffle the ornaments")
+    if (kind === "Shuffle (a mix)") {
+      var pool = ["Hearts", "Stars", "Flowers", "Moons", "Butterflies", "Theme stickers"];
+      if (cfg.mine.length) pool.push("My pictures", "My pictures");
+      kind = od.choice(pool);
+    }
+    if (kind === "Hearts" || kind === "Stars") {   // in the frame's metal, with its sheen
+      var sh = kind === "Hearts" ? C.heart(0, 0, 1.0) : star(0, 0, 1.0, 5, 0.5, 0.15), body = mix(met[1], met[0], 0.25);
+      var sf = sheened(cfg, pic.w, pic.h, function () { return body; });
       pic.draw(sh, met[2], 1.0, x, y, hs * 1.18, 1.0, 0.0);
-      pic.draw(sh, mix(met[1], met[0], 0.25), 1.0, x, y, hs, 1.0, 0.0);
+      pic.draw(sh, sf === null ? body : function (lx, ly) { return sf(x + lx * hs, y + ly * hs); }, 1.0, x, y, hs, 1.0, 0.0);
       pic.draw(DOT, [255, 250, 235], 0.8, x - hs * 0.32, y - hs * 0.3, hs * 0.16, 1.0, 0.0);
       return;
     }
@@ -1143,9 +1150,9 @@
     if (kind === "Flowers") maker = C.MAKERS.flower;
     else if (kind === "Moons") maker = C.MAKERS.moon;
     else if (kind === "Butterflies") maker = C.MAKERS.butterfly;
-    else if (kind === "Theme stickers" && cfg.bigs.length) maker = new PyRandom(cfg.seed * 977 + j).choice(cfg.bigs);
+    else if (kind === "Theme stickers" && cfg.bigs.length) maker = od.choice(cfg.bigs);
     else if (kind === "My pictures" && cfg.mine.length) {
-      var id = cfg.mine[j % cfg.mine.length];
+      var id = cfg.frame_orn_seed ? od.choice(cfg.mine) : cfg.mine[j % cfg.mine.length];
       try { prepareImage(id); maker = mineMaker(id); } catch (e) { maker = null; }
     }
     if (!maker) { ornament(pic, cfg, k, "Hearts", x, y, hs, met, j); return; }
@@ -1161,24 +1168,29 @@
   }
   function sheened(cfg, w, h, fill) {
     var sh = cfg.frame_sheen;
-    if (!sh || sh === "None") return fill;
+    if (!sh || sh === "None") return fill === null ? null : fill;
     return function (x, y) {
       var c = fill(x, y);
       if (sh === "Holographic") {
-        var hc = rgb255(C.hsvToRgb((((x + y) / (0.6 * w)) % 1 + 1) % 1, 0.38, 1));
-        return mix(mix(c, hc, 0.42), WHITE, 0.16 * (0.5 + 0.5 * Math.sin((x - y) / (0.04 * w))));
+        var hc = rgb255(C.hsvToRgb((((x + y) / (0.45 * w)) % 1 + 1) % 1, 0.5, 1));
+        return mix(mix(c, hc, 0.55), WHITE, 0.22 * (0.5 + 0.5 * Math.sin((x - y) / (0.035 * w))));
       }
       if (sh === "Glossy") {
-        var v = Math.max(0, Math.sin((x - y) / (0.09 * w)));
-        return mix(mix(c, WHITE, 0.12 * (1 - y / h)), WHITE, 0.5 * Math.pow(v, 6));
+        var v = Math.max(0, Math.sin((x - y) / (0.055 * w)));
+        return mix(mix(c, WHITE, 0.18 * (1 - y / h)), WHITE, 0.68 * Math.pow(v, 4));
       }
       if (sh === "Pearl") {
-        var q = 0.5 + 0.5 * Math.sin((x + 2 * y) / (0.25 * w));
-        return mix(c, q < 0.5 ? mix([255, 214, 236], WHITE, q * 2) : mix(WHITE, [210, 232, 255], (q - 0.5) * 2), 0.38);
+        var q = 0.5 + 0.5 * Math.sin((x + 2 * y) / (0.18 * w));
+        return mix(mix(c, WHITE, 0.15), q < 0.5 ? mix([255, 190, 228], WHITE, q * 2) : mix(WHITE, [190, 222, 255], (q - 0.5) * 2), 0.5);
       }
-      if (sh === "Glitter") {
-        var r = hash2(x, y);
-        return r > 0.94 ? mix(c, r > 0.985 ? WHITE : rgb255(C.hsvToRgb((r * 37) % 1, 0.45, 1)), 0.8) : c;
+      if (sh === "Glitter") {                  // flakes about 0.8 % of the picture's width: they show at any size
+        var cell = Math.max(2, 0.008 * w), gx = Math.floor(x / cell), gy = Math.floor(y / cell), r = hash2(gx, gy);
+        if (r < 0.62) return c;
+        var fx = (gx + 0.25 + 0.5 * hash2(gy + 7, gx + 3)) * cell, fy = (gy + 0.25 + 0.5 * hash2(gx + 11, gy + 5)) * cell;
+        var d = Math.sqrt((x - fx) * (x - fx) + (y - fy) * (y - fy)) / cell;
+        if (d > 0.42) return c;
+        var fl = r > 0.9 ? WHITE : rgb255(C.hsvToRgb((r * 37) % 1, 0.5, 1));
+        return mix(c, fl, 0.9 * (1 - d / 0.42));
       }
       return c;
     };
@@ -1549,7 +1561,7 @@
       bigs: bigs, smalls: smalls,
       pattern: pick(S.pattern, C.PATTERNS, "Off"), pattern_col: S.pattern_col, pattern_size: pc("pattern_size"), pattern_str: pc("pattern_str"),
       frame: pick(S.frame, C.FRAMES, "Off"), frame_col: S.frame_col, frame_w: pc("frame_w"), frame_under: !!S.frame_under,
-      frame_metal: S.frame_metal, frame_sheen: S.frame_sheen, frame_orn: S.frame_orn, frame_orn_size: (parseFloat(S.frame_orn_size) || 100) / 100,
+      frame_metal: S.frame_metal, frame_sheen: S.frame_sheen, frame_orn: S.frame_orn, frame_orn_size: (parseFloat(S.frame_orn_size) || 100) / 100, frame_orn_seed: parseInt(S.frame_orn_seed, 10) || 0,
       outline_fx: S.outline_fx, tag_fx: S.tag_fx,
       card: !!S.card, card_pos: pick(S.card_pos, C.CARD_POS, "Top right"), card_style: pick(S.card_style, C.CARD_STYLES, "Yellow note"),
       card_size: pc("card_size"), card_tilt: parseFloat(S.card_tilt), card_tape: !!S.card_tape, card_y: pc("card_y") || 0, phone_safe: S.phone_safe !== false,
