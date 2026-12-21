@@ -29,8 +29,8 @@
   var SURPRISE_FRAMES = ["Off", "Rounded card", "Scalloped", "Stitched", "Pixel", "Hearts", "Taped corners"];   // (the desktop app's: Surprise me picks these)
   C.FRAMES = ["Off", "Rounded card", "Scalloped", "Stitched", "Pixel", "Hearts", "Taped corners", "Trading card",
               "Trading card (name on top)", "Game console", "Retro TV", "Fancy gold"];
-  C.FRAME_METALS = ["Gold", "Silver", "Rose gold", "Pink", "Lilac", "Mint", "Sky blue", "Rainbow"];
-  C.FRAME_SHEENS = ["None", "Holographic", "Glossy", "Glitter", "Pearl"];
+  C.FRAME_METALS = ["Gold", "Silver", "Rose gold", "Pink", "Lilac", "Mint", "Sky blue", "Rainbow", "My colour"];
+  C.FRAME_SHEENS = ["None", "Holographic", "Glossy", "Glitter", "Pearl", "Rainbow", "Dichroic"];   // (also the pattern's)
   C.FRAME_ORNAMENTS = ["Hearts", "Stars", "Flowers", "Moons", "Butterflies", "Theme stickers", "My pictures", "Shuffle (a mix)", "Pearls only"];
   C.DECO_COLOURS = ["Auto", "White", "Pink", "Mint", "Blue", "Dark"];
   var DECO_RGB = { "White": [255, 255, 255], "Pink": [255, 150, 190], "Mint": [150, 225, 195], "Blue": [140, 195, 250], "Dark": [60, 40, 90] };
@@ -109,6 +109,7 @@
     base: "pink", cols: null, seed: 1, res: "This screen", kinds: null, zones: [],
     smooth: 0, wave_shade: 0, waves: 8, wave: 100, size: 100, big: 100, tiny: 100, huge: 0, faces: true,
     outline: "Like the theme", foil_on: "Everything", outline_fx: "None", tag_fx: "None", frame_under: false,
+    pattern_sheen: "None", pattern_rgb: "#ff9ecf", frame_rgb: "#c9a6ff",
     frame_metal: "Gold", frame_sheen: "None", frame_orn: "Hearts", frame_orn_size: 100, frame_orn_seed: 0,
     w1_dx: 0, w1_dy: 0, w1_px: 0, w1_py: 0, w1_zoom: 100, w2_dx: 0, w2_dy: 0, w2_px: 0, w2_py: 0, w2_zoom: 100,
     w3_dx: 0, w3_dy: 0, w3_px: 0, w3_py: 0, w3_zoom: 100,
@@ -928,7 +929,12 @@
   C.chromeSticker = chromeSticker;
 
   // ================================================================== patterns and frames (cute_wallpaper_mega.py)
+  function hexRgb(s, fallback) {
+    var n = parseInt(String(s || "").replace("#", ""), 16);
+    return isNaN(n) ? fallback : [n >> 16 & 255, n >> 8 & 255, n & 255];
+  }
   function decoColour(cfg, name, kind) {
+    if (name === "My colour") return hexRgb(cfg[kind + "_rgb"], [255, 158, 207]);   // (the colour picker)
     if (DECO_RGB[name]) return DECO_RGB[name];
     var mid = cfg.colours[1];
     if (kind === "pattern") return luma(mid) < 190 ? WHITE : mix(mid, [110, 60, 130], 0.4);
@@ -1103,6 +1109,10 @@
       for (y = 0; y < 3; y++) for (x = 0; x < 9; x++) pic.draw(DOT, [70, 50, 84], 0.55, s2 + t * 0.9 + x * (w * 0.4 / 9), ky + (y - 1) * kr * 0.55, kr * 0.11, 1.0, 0.0);
     } else if (style === "Fancy gold") {     // an ornate frame: ridges in a metal, a row of pearls, ornaments in the corners
       var g1 = t * 1.35, met = METALS[cfg.frame_metal] || METALS.Gold, rainbow = cfg.frame_metal === "Rainbow";
+      if (cfg.frame_metal === "My colour") {  // (the colour picker: its own dark and light ridges)
+        var mc = hexRgb(cfg.frame_rgb, [201, 166, 255]);
+        met = [mix(mc, [70, 40, 80], 0.32), mix(mc, WHITE, 0.6), mix(mc, [60, 30, 70], 0.55)];
+      }
       W = Win(pic, g1, g1, g1, g1, t * 0.6);
       bandAround(pic, W, sheened(cfg, w, h, function (x, y) {
         var d = sdBox(x, y, W.cx, W.cy, W.hw, W.hh, W.r), rg = 0.5 + 0.5 * Math.cos(d / g1 * Math.PI * 3.2), sh = 0.5 + 0.5 * Math.sin((x - y) / (0.08 * w));
@@ -1168,9 +1178,16 @@
   }
   function sheened(cfg, w, h, fill) {
     var sh = cfg.frame_sheen;
-    if (!sh || sh === "None") return fill === null ? null : fill;
-    return function (x, y) {
-      var c = fill(x, y);
+    if (!sh || sh === "None") return fill;
+    return function (x, y) { return sheenColour(sh, w, h, x, y, fill(x, y)); };
+  }
+  // a sheen over a colour c at (x, y) of a picture w x h (the new frames and the pattern)
+  function sheenColour(sh, w, h, x, y, c) {
+      if (sh === "Rainbow") return mix(c, rgb255(C.hsvToRgb((((x + y) / (0.7 * w)) % 1 + 1) % 1, 0.55, 1)), 0.7);
+      if (sh === "Dichroic") {
+        var t2 = 0.5 + 0.5 * Math.sin((x - y) / (0.12 * w) + y / (0.5 * h));
+        return mix(c, t2 < 0.5 ? mix([40, 210, 255], [255, 60, 210], t2 * 2) : mix([255, 60, 210], [255, 205, 50], (t2 - 0.5) * 2), 0.62);
+      }
       if (sh === "Holographic") {
         var hc = rgb255(C.hsvToRgb((((x + y) / (0.45 * w)) % 1 + 1) % 1, 0.5, 1));
         return mix(mix(c, hc, 0.55), WHITE, 0.22 * (0.5 + 0.5 * Math.sin((x - y) / (0.035 * w))));
@@ -1193,7 +1210,23 @@
         return mix(c, fl, 0.9 * (1 - d / 0.42));
       }
       return c;
-    };
+  }
+  // the pattern with a sheen: drawn on its own see-through picture first, then every pixel of it gets the sheen
+  function drawPatternSheen(pic, cfg) {
+    var sh = cfg.pattern_sheen;
+    if (!sh || sh === "None" || (cfg.pattern || "Off") === "Off") { drawPattern(pic, cfg); return; }
+    var w = pic.w, h = pic.h, tmp = new C.Pic(w, h, true);
+    drawPattern(tmp, cfg);
+    var tb = tmp.buf, TA = tmp.alpha, buf = pic.buf, AL = pic.alpha;
+    for (var y = 0, p = 0; y < h; y++) {
+      for (var x = 0; x < w; x++, p++) {
+        var a = TA[p];
+        if (!a) continue;
+        var i = 3 * p, k = 255 / a, c = sheenColour(sh, w, h, x + 0.5, y + 0.5, [Math.min(255, tb[i] * k), Math.min(255, tb[i + 1] * k), Math.min(255, tb[i + 2] * k)]), f = a / 255;
+        buf[i] = trunc(buf[i] + (c[0] - buf[i]) * f + 0.5); buf[i + 1] = trunc(buf[i + 1] + (c[1] - buf[i + 1]) * f + 0.5); buf[i + 2] = trunc(buf[i + 2] + (c[2] - buf[i + 2]) * f + 0.5);
+        if (AL) AL[p] = trunc(AL[p] + (255 - AL[p]) * f + 0.5);
+      }
+    }
   }
   function auto2(cfg, col, fallback) { return cfg.frame_col === "Auto" ? mix(col, fallback, 0.5) : col; }
   function drawFrame(pic, cfg, k) {
@@ -1560,6 +1593,7 @@
       scene_sky: S.scene_sky, scene_mid: S.scene_mid, scene_gnd: S.scene_gnd, scene_fx: S.scene_fx,
       bigs: bigs, smalls: smalls,
       pattern: pick(S.pattern, C.PATTERNS, "Off"), pattern_col: S.pattern_col, pattern_size: pc("pattern_size"), pattern_str: pc("pattern_str"),
+      pattern_sheen: S.pattern_sheen, pattern_rgb: S.pattern_rgb, frame_rgb: S.frame_rgb,
       frame: pick(S.frame, C.FRAMES, "Off"), frame_col: S.frame_col, frame_w: pc("frame_w"), frame_under: !!S.frame_under,
       frame_metal: S.frame_metal, frame_sheen: S.frame_sheen, frame_orn: S.frame_orn, frame_orn_size: (parseFloat(S.frame_orn_size) || 100) / 100, frame_orn_seed: parseInt(S.frame_orn_seed, 10) || 0,
       outline_fx: S.outline_fx, tag_fx: S.tag_fx,
@@ -1583,7 +1617,7 @@
     C.LOGO_ERROR[0] = "";
     C.MINE_ERRORS.length = 0;
     background(pic, cfg, k);
-    drawPattern(pic, cfg);
+    drawPatternSheen(pic, cfg);
     drawPaper(pic, cfg);
     if (cfg.horizon) horizon(pic);
     if (cfg.scene !== "Off" && C.drawScene) C.drawScene(pic, cfg);   // (over the synthwave sun, like the live wallpaper)
@@ -1699,7 +1733,7 @@
       return { y0: wv.y0, amp: wv.amp, wl: wv.wl, phs: wv.phs, drop: 3.5 * cfg.h / 1080, cols: wv.cols, light: wv.light };
     });
     var under = layer(cfg);                   // pattern, paper lines and the synthwave horizon (between the waves and the stickers)
-    drawPattern(under, cfg);
+    drawPatternSheen(under, cfg);
     drawPaper(under, cfg);
     if (cfg.horizon) horizon(under);
     out.under = crop(under);

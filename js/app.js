@@ -561,12 +561,15 @@
     ["pattern", "Pattern", [
       { t: "head", l: "Pattern (behind the stickers)" },
       { t: "select", k: "pattern", l: "Style", o: C.PATTERNS },
-      { t: "select", k: "pattern_col", l: "Colour", o: C.DECO_COLOURS },
+      { t: "select", k: "pattern_col", l: "Colour", o: C.DECO_COLOURS.concat(["My colour"]) },
+      { t: "colour", k: "pattern_rgb", l: "My colour (pick it, then choose \"My colour\" above)", sel: "pattern_col" },
+      { t: "select", k: "pattern_sheen", l: "Pattern sheen", o: C.FRAME_SHEENS },
       { t: "slider", k: "pattern_size", l: "Pattern size", lo: 30, hi: 250, st: 10, u: "%" },
       { t: "slider", k: "pattern_str", l: "Pattern strength", lo: 5, hi: 100, st: 5, u: "%" },
       { t: "head", l: "Frame (around the edge)" },
       { t: "select", k: "frame", l: "Style", o: C.FRAMES, names: { "Fancy gold": "Fancy (gold, silver, rainbow ...)" } },
-      { t: "select", k: "frame_col", l: "Colour", o: C.DECO_COLOURS },
+      { t: "select", k: "frame_col", l: "Colour", o: C.DECO_COLOURS.concat(["My colour"]) },
+      { t: "colour", k: "frame_rgb", l: "My frame colour (the Fancy frame: pick \"My colour\" as its metal)", sel: "frame_col" },
       { t: "slider", k: "frame_w", l: "Frame width", lo: 30, hi: 250, st: 10, u: "%" },
       { t: "check", k: "frame_under", l: "Live wallpaper: the frame under the glitter jar's water" },
       { t: "note", l: "Trading card puts the name tag's words on its name plate (at the bottom, or on top). Game console, Retro TV and Fancy make the whole picture their screen." },
@@ -620,6 +623,12 @@
     });
     binders.push(function () { sel.value = state[it.k]; if (sel.value !== state[it.k]) sel.selectedIndex = 0; });
     return el("div", { class: "field" }, [el("label", { for: id, text: it.l }), sel]);
+  }
+  function colourPick(it) {                  // a colour picker; picking a colour also switches its list to "My colour"
+    var id = nid(), inp = el("input", { type: "color", id: id });
+    inp.addEventListener("input", function () { state[it.k] = inp.value; if (it.sel) state[it.sel] = "My colour"; syncUI(); changed(); });
+    binders.push(function () { inp.value = state[it.k] || "#ff9ecf"; });
+    return el("div", { class: "field colour" }, [inp, el("label", { for: id, text: it.l })]);
   }
   function text(it) {
     var id = nid(), inp = el("input", { type: "text", id: id, maxlength: it.max || 60, placeholder: it.ph || "", autocomplete: "off", spellcheck: "false" });
@@ -958,7 +967,7 @@
             })()
           : it.t === "themes" ? themesBox() : it.t === "colours" ? coloursBox() : it.t === "kinds" ? kindsBox() : it.t === "logo" ? logoBox()
           : it.t === "mine" ? mineBox() : it.t === "zones" ? zonesBox() : it.t === "favs" ? favsBox() : it.t === "share" ? shareBox()
-          : it.t === "live" ? liveBox() : it.t === "window" ? windowBox(it.n) : null;
+          : it.t === "live" ? liveBox() : it.t === "window" ? windowBox(it.n) : it.t === "colour" ? colourPick(it) : null;
         if (node) panel.appendChild(node);
       });
       tab.addEventListener("click", function () { showTab(p[0]); });

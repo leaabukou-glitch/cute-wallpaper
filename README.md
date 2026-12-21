@@ -24,7 +24,8 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
 - new frames: a trading card (with the name tag's words on its name plate, at the bottom or on top), a game console,
   a retro TV, a fancy frame (gold, silver, rose gold, pink, lilac, mint, sky blue or rainbow; hearts, stars, flowers,
   moons, butterflies, the theme's stickers or your own pictures in its corners), each with a sheen (holographic,
-  glossy, glitter, pearl);
+  glossy, glitter, pearl, rainbow, dichroic);
+- the pattern and the frame in any colour (a colour picker), and a sheen on the pattern too
   in the live wallpaper the frame can lie under the glitter jar's water
 - writing-paper lines, patterns and frames, a name tag with a logo, a desk card with encouragements, a mood row and reminders;
   on a phone picture the tag and the card keep clear of the clock and the app dock, and the card steps out of the tag's way
