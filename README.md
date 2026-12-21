@@ -33,7 +33,8 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   a heart, a cloud, an envelope and a ticket; a push pin, paperclip, bow, mini stickers or doodles on it; today's date
   and the week (English, Deutsch, Français - the live wallpaper writes the new date itself every day); mood faces
   can be the theme's stickers or your own pictures
-- your own pictures as stickers (a PNG with a see-through background is cut out along its outline)
+- your own pictures as stickers (a PNG with a see-through background is cut out along its outline); "Show every one
+  of my pictures" deals them like cards, so each of them shows before any comes again (Shuffle deals them anew)
 - picture windows: up to three cut-outs (cloud, heart, star, circle, rounded square, arch, rainbow, flower) with your
   own picture or GIF inside - a GIF plays on the live wallpaper; the stickers keep out of them. Move each window by hand,
   and zoom and move the picture inside it. The pictures are kept

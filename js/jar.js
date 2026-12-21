@@ -455,7 +455,7 @@
     var nTr = o.jar ? Math.round([0, 2.5, 5, 8][o.trinkets | 0] * area) : 0;
     var key = [w, h, D.seed, nSeq, nGl, o.settle, o.water, o.water_lvl].join("|") + (nTr ? "|" + nTr : "");
     var look = [key, o.shapes, o.palette, o.jar ? o.dof | 0 : 0, o.bubble_col, o.bubble_shape, o.water_sparkle, o.water_holo, o.light_col, o.tr_fx, o.water_dichro,
-                o.water_rays, o.water_dust].join("|") + (nTr ? "|" + o.tkinds + "|" + o.tfinish + "|" + (o.jar_mine ? this.mineKinds().join() + o.mine_style : "") : "");
+                o.water_rays, o.water_dust].join("|") + (nTr ? "|" + o.tkinds + "|" + o.tfinish + "|" + (o.jar_mine ? this.mineKinds().join() + o.mine_style + !!D.mine_all : "") : "");
     this.base = base;
     if (key !== this.key) {                  // (a shake in the middle carries on if the jar is just as big)
       var keep = this.cur && this.items.length === nSeq + nGl + nTr && this.key.split("|").slice(0, 2).join() === key.split("|").slice(0, 2).join();
@@ -602,7 +602,12 @@
       return sh.flash[k];
     }
     var tk = String(o.tkinds || "").split(",").filter(function (k) { return (C.TRINKETS || []).some(function (q) { return q[0] === k; }); });
-    var mine = o.jar_mine ? this.mineKinds() : [], rt = new C.PyRandom(D.seed * 619 + 5);
+    var mine = o.jar_mine ? this.mineKinds() : [], rt = new C.PyRandom(D.seed * 619 + 5), mdeck = [];
+    function nextMine() {                     // (with "show every one of my pictures": each before any comes again)
+      if (!D.mine_all) return rt.choice(mine);
+      if (!mdeck.length) mdeck = rt.shuffle(mine.slice());
+      return mdeck.pop();
+    }
     if (!tk.length && !mine.length) tk = (C.TRINKETS || [["icecream"]]).map(function (q) { return q[0]; });
     var fins = String(o.tfinish || "normal").split(",").filter(function (f) { return C.TRINKET_FINISHES.some(function (q) { return q[0] === f; }); });
     if (!fins.length) fins = ["normal"];
@@ -616,7 +621,7 @@
     this.items.forEach(function (it) {
       it.iu = it.tr ? TUNIT : SP;
       if (it.tr) {                           // a trinket: its own dice; always in focus at the front (no round light)
-        var tkind = mine.length && (!tk.length || rt.random() < 0.5) ? rt.choice(mine) : rt.choice(tk), tci = rt.randrange(0, cols.length);
+        var tkind = mine.length && (!tk.length || rt.random() < 0.5) ? nextMine() : rt.choice(tk), tci = rt.randrange(0, cols.length);
         var tfin = fins.length > 1 ? rt.choice(fins) : fins[0];
         if (tfin === "clear" && tkind.indexOf("mine:") === 0) tfin = "shiny";   // (a photo is not see-through plastic)
         var tl = dof > 0 && it.behind ? dof : 0;

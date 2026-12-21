@@ -150,7 +150,7 @@
     card_deco: "None", card_faces: "Cute faces", card_date: false, card_date_lang: "English", card_pic: "", card_zoom: 100, card_px: 0, card_py: 0,
     card_msg: C.MSG_NAMES[0], card_own: "", show_msg: true, show_mood: true, show_rem: true,
     mood_words: "YAY,GOOD,OK,UGH,MONTAG", rem1: "TRINK WASSER", rem2: "PAUSE MACHEN", rem3: "KURZ DEHNEN", rem4: "AUGEN AUSRUHEN",
-    mine: "", mine_share: 30, mine_tiny: false, surprise_style: "Calm"
+    mine: "", mine_share: 30, mine_tiny: false, mine_all: false, surprise_style: "Calm"
   };
 
   // ================================================================== the pixel font for the name tag and the card (5 x 7)
@@ -1212,7 +1212,7 @@
     else if (kind === "Butterflies") maker = C.MAKERS.butterfly;
     else if (kind === "Theme stickers" && cfg.bigs.length) maker = od.choice(cfg.bigs);
     else if (kind === "My pictures" && cfg.mine.length) {
-      var id = cfg.frame_orn_seed ? od.choice(cfg.mine) : cfg.mine[j % cfg.mine.length];
+      var id = cfg.mine_all ? mineDeck(cfg)[j % cfg.mine.length] : cfg.frame_orn_seed ? od.choice(cfg.mine) : cfg.mine[j % cfg.mine.length];
       try { prepareImage(id); maker = mineMaker(id); } catch (e) { maker = null; }
     }
     if (!maker) { ornament(pic, cfg, k, "Hearts", x, y, hs, met, j); return; }
@@ -1710,6 +1710,9 @@
     }
     return (PREPARED[id] = [shape, fill]);
   }
+  function mineDeck(cfg) {                    // your pictures in a shuffled order (for the frame's ornaments: each before any comes again)
+    return cfg._mdeck || (cfg._mdeck = new PyRandom(cfg.seed * 61 + (cfg.frame_orn_seed || 0) * 31 + 9).shuffle(cfg.mine.slice()));
+  }
   function mineMaker(id) {
     if (!MINE_MAKERS[id]) {
       var m = function () { var p = prepareImage(id); return [[p[0], p[1], 1.0, true]]; };
@@ -1727,6 +1730,19 @@
       catch (e) { C.MINE_ERRORS.push((C.IMAGES[id] && C.IMAGES[id].name || "a picture") + ": " + e.message); }
     });
     if (!makers.length) return jobs;
+    if (cfg.mine_all) {                       // every one of your pictures before any comes again: dealt like cards into the
+      var rd = new PyRandom(cfg.seed * 59 + 3), bigI = [], tinyI = [];   // places (big ones first; Shuffle deals them anew)
+      jobs.forEach(function (j, i) { if (j[5]) bigI.push(i); else if (cfg.mine_tiny) tinyI.push(i); });
+      rd.shuffle(bigI); rd.shuffle(tinyI);
+      var spots = bigI.concat(tinyI), n = Math.min(spots.length, Math.max(Math.round(cfg.mine_share * spots.length), makers.length));
+      var out = jobs.slice(), deck = [];
+      for (var k = 0; k < n; k++) {
+        if (!deck.length) deck = rd.shuffle(makers.slice());
+        var jj = out[spots[k]];
+        out[spots[k]] = [deck.pop(), jj[1], jj[2], jj[3], jj[4], jj[5]];
+      }
+      return out;
+    }
     var rr = new PyRandom(cfg.seed * 53 + 7);
     return jobs.map(function (j) {
       var maker = j[0];
@@ -1783,7 +1799,7 @@
       card_deco: S.card_deco, card_faces: S.card_faces, card_date: !!S.card_date, card_date_lang: S.card_date_lang, card_y: pc("card_y") || 0, phone_safe: S.phone_safe !== false,
       card_msg: S.card_msg, card_own: S.card_own || "", show_msg: !!S.show_msg, show_mood: !!S.show_mood, show_rem: !!S.show_rem,
       mood_words: S.mood_words || "", rems: [S.rem1, S.rem2, S.rem3, S.rem4],
-      mine: (S.mine || "").split("|").filter(function (p) { return p; }), mine_share: pc("mine_share"), mine_tiny: !!S.mine_tiny,
+      mine: (S.mine || "").split("|").filter(function (p) { return p; }), mine_share: pc("mine_share"), mine_tiny: !!S.mine_tiny, mine_all: !!S.mine_all,
       windows: [1, 2, 3].map(function (n) {
         return { n: n, shape: S["w" + n + "_shape"], pic: S["w" + n + "_pic"], pos: S["w" + n + "_pos"], size: (parseFloat(S["w" + n + "_size"]) || 45) / 100,
                  dx: (parseFloat(S["w" + n + "_dx"]) || 0) / 100, dy: (parseFloat(S["w" + n + "_dy"]) || 0) / 100 };
@@ -1907,7 +1923,7 @@
     Stationery: [["heart", 0.5, "up"], ["sparkle", 0.5, "up"]]
   };
   C.buildLive = function (cfg, progress) {
-    var t0 = Date.now(), out = { w: cfg.w, h: cfg.h, seed: cfg.seed, world: cfg.world, mine: cfg.mine.slice() };   // (mine: for the jar)
+    var t0 = Date.now(), out = { w: cfg.w, h: cfg.h, seed: cfg.seed, world: cfg.world, mine: cfg.mine.slice(), mine_all: cfg.mine_all };   // (mine: for the jar)
     cfg._liveCard = true;                     // (the note's date and photo: the player draws them, every day / every frame)
     C.LOGO_ERROR[0] = "";
     C.MINE_ERRORS.length = 0;

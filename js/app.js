@@ -656,6 +656,7 @@
       { t: "mine" },
       { t: "slider", k: "mine_share", l: "How many of the big stickers are yours", lo: 0, hi: 100, st: 5, u: "%" },
       { t: "check", k: "mine_tiny", l: "Use them for the tiny stickers too" },
+      { t: "check", k: "mine_all", l: "Show every one of my pictures (each once before any comes again - Shuffle deals them anew)" },
       { t: "note", l: "Your pictures stay in this browser - they are not uploaded anywhere and are left out of links." }]],
     ["windows", "Windows", [
       { t: "note", l: "Cut-out windows (a cloud, a heart, a rainbow ...) with your own picture or GIF inside - a GIF plays on the live wallpaper. Your pictures stay in this app: they are never in links." },
