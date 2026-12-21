@@ -47,8 +47,9 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   Bubbles: clear, pastel rainbow or in the glitter's colours; round, hearts, stars, little balloons or a mix.
   Water effects: a dichroic shimmer (cyan, magenta, gold - on the phone it shifts as you tilt it), a holographic shimmer drifting through it, colour-changing water (once round the rainbow a loop) and
   sparkles that twinkle in it (with a coloured glow); light rays shining down through it; floating glitter dust. The
-  holographic and dichroic water colour it (a colour blend, so they show on pastel pictures too) with moving glints.
-  The trinkets and sequins can float inside the water, so they take its colour.
+  holographic water has soft swirls of rainbow flowing through it (like a soap bubble), the dichroic water big smooth
+  bands of colour; both with twinkling glitter. The trinkets and sequins can float inside the water, so they take its
+  colour, with a shine on them so they do not look too dark.
   Layers in the water: seven rainbow layers (or shades of the water's colour) that lie level with the surface; a shake
   swirls them into marbled ribbons, then they float back into stripes.
   Depth of field (Soft / Dreamy) keeps the stickers sharp, softens the glitter behind them and turns a few pieces at the

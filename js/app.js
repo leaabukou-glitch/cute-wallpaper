@@ -963,6 +963,7 @@
       part(lcheck("Light rays (sunbeams shining down through the water)", "water_rays"), true),
       part(lcheck("Floating glitter dust", "water_dust"), true),
       part(lcheck("Everything floats inside the water (the trinkets and sequins take its colour)", "in_water"), true),
+      part(lslider("Shine on the pieces inside the water (so they are not too dark)", "in_shine", 0, 100, 5, "%"), true),
       choice("Glitter", "glitter", [[0, "Off"], [1, "A little"], [2, "Some"], [3, "Lots"]], true),
       choice("Cute sequins", "sequins", [[0, "Off"], [1, "A few"], [2, "Some"], [3, "Lots"]], true),
       el("h3", { text: "Sequin shapes" }), shapes,

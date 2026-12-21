@@ -39,7 +39,7 @@
                      trinkets: 0, tkinds: (C.TRINKETS || []).map(function (q) { return q[0]; }).join(","), jar_mine: false,
                      tfinish: "normal,clear,shiny,holo,glitter,pearl", mine_style: "charm", bubble_col: "clear",
                      bubble_shape: "round", water_holo: false, water_shift: false, water_sparkle: false, light_col: "palette",
-                     tr_fx: "None", water_dichro: false, water_rays: false, water_dust: false, in_water: false };
+                     tr_fx: "None", water_dichro: false, water_rays: false, water_dust: false, in_water: false, in_shine: 50 };
   C.LIGHT_COLOURS = [["palette", "Like the glitter"], ["rainbow", "Pastel rainbow (mixed)"], ["holo", "Holographic"]];
   var LIGHT_RAINBOW = [[255, 170, 215], [255, 200, 150], [255, 236, 140], [160, 240, 200], [150, 205, 255], [200, 170, 255]];
   C.BUBBLE_SHAPES = [["round", "Round"], ["heart", "Hearts"], ["star", "Stars"], ["balloon", "Little balloons"], ["mixed", "A mix of all"]];
@@ -333,29 +333,35 @@
     return c;
   }
   var DICHRO = [[40, 210, 255], [255, 60, 210], [255, 205, 50]];
-  function holoTile(dichro) {                // rainbow stripes on the slant (or dichroic: cyan, magenta, gold with glassy edges), a tile that repeats
-    var n = 128, c = canvas(n), g = c.getContext("2d"), d = g.createImageData(n, n), px = d.data;
+  function holoTile(dichro) {                // holographic: soft swirls of rainbow like a soap bubble; dichroic: big smooth wavy bands of cyan, magenta, gold (a tile that repeats)
+    var n = 256, c = canvas(n), g = c.getContext("2d"), d = g.createImageData(n, n), px = d.data;
     for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
-      var f = frac((x + y) / n), i = floor(f * 3), e = f * 3 - i, o = 4 * (y * n + x);
-      var q = dichro ? mixc(DICHRO[i], DICHRO[(i + 1) % 3], smooth((e - 0.62) / 0.38)) : hsvRgb(f, 0.8, 1);
+      var X = x / n, Y = y / n, o = 4 * (y * n + x), f, q;
+      if (dichro) {
+        f = frac(Y + 0.1 * sin(TAU * X) + 0.05 * sin(TAU * (2 * X + Y) + 0.8));
+        var i = floor(f * 3), e = f * 3 - i;
+        q = mixc(DICHRO[i], DICHRO[(i + 1) % 3], 0.5 - 0.5 * cos(PI * e));
+      } else {
+        f = frac(X + Y + 0.16 * sin(TAU * (2 * X - Y)) + 0.12 * sin(TAU * (X + 2 * Y) + 1.7) + 0.07 * sin(TAU * (3 * X + Y) + 0.4));
+        q = hsvRgb(f, 0.6, 1);
+      }
       px[o] = q[0]; px[o + 1] = q[1]; px[o + 2] = q[2]; px[o + 3] = 255;
     }
     g.putImageData(d, 0, 0);
     return c;
   }
-  function glintTile() {                     // the shine of foil: thin bright streaks (on the other slant) and glitter grains, a tile that repeats
+  function glintTile() {                     // the shine of foil: glitter grains and little four-point twinkles (no streaks), a tile that repeats
     var n = 256, c = canvas(n), g = c.getContext("2d"), d = g.createImageData(n, n), px = d.data, r = new C.PyRandom(4242), y, x;
-    for (y = 0; y < n; y++) for (x = 0; x < n; x++) {
-      var f = frac((2 * x - y) / n), o = 4 * (y * n + x);
-      var a = 0.9 * pow(max(0, cos(TAU * f)), 40) + 0.45 * pow(max(0, cos(TAU * (2 * f + 0.31))), 70);
-      px[o] = px[o + 1] = px[o + 2] = 255; px[o + 3] = Math.round(255 * min(1, a));
+    for (var o0 = 0; o0 < n * n; o0++) { px[4 * o0] = px[4 * o0 + 1] = px[4 * o0 + 2] = 255; }
+    function dot(gx, gy, a) { var oo = 4 * (((gy + n) % n) * n + (gx + n) % n); px[oo + 3] = max(px[oo + 3], Math.round(255 * min(1, a))); }
+    for (var k = 0; k < 300; k++) {           // grains: most one pixel, some a soft little blob
+      var gx = r.randrange(0, n), gy = r.randrange(0, n), ga = r.uniform(0.4, 1), rad = r.random() < 0.3 ? 1 : 0;
+      for (y = -rad; y <= rad; y++) for (x = -rad; x <= rad; x++) dot(gx + x, gy + y, ga * (rad && (x || y) ? (x && y ? 0.25 : 0.5) : 1));
     }
-    for (var k = 0; k < 420; k++) {           // (glitter grains, brighter along the streaks)
-      var gx = r.randrange(0, n), gy = r.randrange(0, n), ga = r.uniform(0.35, 1), rad = r.random() < 0.25 ? 1 : 0;
-      for (y = -rad; y <= rad; y++) for (x = -rad; x <= rad; x++) {
-        var oo = 4 * (((gy + y + n) % n) * n + (gx + x + n) % n), w8 = rad && (x || y) ? 0.45 : 1;
-        px[oo + 3] = max(px[oo + 3], Math.round(255 * ga * w8));
-      }
+    for (k = 0; k < 14; k++) {                // a few twinkles: a bright middle and four thin points
+      var tx = r.randrange(0, n), ty = r.randrange(0, n), R = r.randrange(4, 8);
+      for (var q = -R; q <= R; q++) { var fa = pow(1 - abs(q) / (R + 1), 1.6); dot(tx + q, ty, fa); dot(tx, ty + q, fa); }
+      dot(tx + 1, ty + 1, 0.4); dot(tx - 1, ty - 1, 0.4); dot(tx + 1, ty - 1, 0.4); dot(tx - 1, ty + 1, 0.4);
     }
     g.putImageData(d, 0, 0);
     return c;
@@ -389,7 +395,7 @@
     g = c.getContext("2d"); d = g.createImageData(cw, ch); px = d.data;
     for (var y = 0; y < ch; y++) for (var x = 0; x < cw; x++) {
       var sx = (x + 0.5 - cw / 2) / (cw * 0.2), fy = (y + 0.5) / ch, o = 4 * (y * cw + x);
-      var a = (0.75 * exp(-sx * sx * 1.6) + 0.25 * exp(-sx * sx * 0.4)) * pow(1 - fy, 0.75) * smooth(fy / 0.05);
+      var a = (0.55 * exp(-sx * sx * 1.2) + 0.45 * exp(-sx * sx * 0.35)) * pow(1 - fy, 1.3) * smooth(fy / 0.08);
       px[o] = px[o + 1] = px[o + 2] = 255; px[o + 3] = Math.round(255 * a);
     }
     g.putImageData(d, 0, 0);
@@ -573,10 +579,12 @@
     }
     this.rays = [];                           // light rays: beams from the surface down through the water, swaying gently
     if (o.jar && o.water && o.water_rays) {
-      var rr = new C.PyRandom(D.seed * 1777 + 13), nr = 7, lean = rr.uniform(0.16, 0.3) * (rr.random() < 0.5 ? -1 : 1);
-      for (q = 0; q < nr; q++) this.rays.push({ x: ((q + rr.uniform(0.2, 0.8)) / nr * 1.2 - 0.1) * D.w, ang: lean + rr.uniform(-0.06, 0.06),
-                                               wid: rr.uniform(0.07, 0.16) * D.w, len: rr.uniform(0.7, 1.05), m: rr.choice([1, 2]), ph: rr.uniform(0, TAU),
-                                               m2: rr.choice([1, 2, 3]), ph2: rr.uniform(0, TAU), a: rr.uniform(0.55, 1) });
+      var rr = new C.PyRandom(D.seed * 1777 + 13), nr = 8, sunX = rr.uniform(0.25, 0.75) * D.w, sunD = 0.9 * D.h;   // (they fan out from a sun high above)
+      for (q = 0; q < nr; q++) {
+        var rx = ((q + rr.uniform(0.25, 0.75)) / nr * 1.3 - 0.15) * D.w;
+        this.rays.push({ x: rx, ang: -Math.atan((rx - sunX) / sunD) + rr.uniform(-0.03, 0.03), wid: rr.uniform(0.06, 0.13) * D.w, len: rr.uniform(0.6, 0.9),
+                         m: rr.choice([1, 2]), ph: rr.uniform(0, TAU), m2: rr.choice([2, 3, 4]), ph2: rr.uniform(0, TAU), a: rr.uniform(0.45, 0.8) });
+      }
       if (!sh.ray) sh.ray = rayImage();
     }
     var kinds = String(o.shapes || "").split(",").filter(function (k) { return C.JAR_SHAPES.some(function (s) { return s[0] === k; }); });
@@ -902,8 +910,9 @@
     return R;
   };
 
-  J.drawItems = function (g, t, behind, S, ox, oy) {
+  J.drawItems = function (g, t, behind, S, ox, oy, am) {   // (am: see-through, for the shine on pieces inside the water)
     var items = this.items, T = this.live.loopSeconds(), u = frac(t / T), Lv = this.live.opts.lively / 50.0;
+    if (am === undefined) am = 1;
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
       if (it.behind !== behind || it.near) continue;
@@ -911,12 +920,12 @@
       var img = cf >= 0 ? it.front : it.back, c = cos(st.rot), s = sin(st.rot);
       var X = ox + st.x * S, Y = oy + st.y * S;
       g.setTransform(c * sx * k * S, s * sx * k * S, -s * k * S, c * k * S, X, Y);
-      g.globalAlpha = it.dim;
+      g.globalAlpha = it.dim * am;
       var half = img.width / 2;
       g.drawImage(img, -half, -half);
       if (it.holo && cf > 0) {                // the rainbow sheen moves as it turns
         var hv = 0.5 + 0.5 * sin(2 * st.flip + it.hp);
-        g.globalAlpha = it.dim * (0.18 + 0.3 * hv * hv);
+        g.globalAlpha = it.dim * am * (0.18 + 0.3 * hv * hv);
         g.drawImage(it.holo, -half, -half);
       }
       var fl = pow(max(0, cos(2 * (st.flip - it.flash))), 26) * st.moving;
@@ -986,24 +995,33 @@
       g.fillStyle = css(col);
       g.fillRect(-2, top - 30 * b, w + 4, h - top + 32 * b);
     }
-    function overTile(img, per, dx, layers) {     // a repeating tile over the water, per wide, slid by dx: [[blend, alpha] ...]
+    function overTile(img, per, dx, dy, layers) {   // a repeating tile over the water, per wide, slid by dx, dy: [[blend, alpha] ...]
       var k = per / img.width, pat = g.createPattern(img, "repeat");
-      g.setTransform(S * k, 0, 0, S * k, ox + dx * S, oy);
+      g.setTransform(S * k, 0, 0, S * k, ox + dx * S, oy + dy * S);
       g.fillStyle = pat;
       layers.forEach(function (Ly) {
         g.globalCompositeOperation = Ly[0]; g.globalAlpha = Ly[1];
-        g.fillRect((-dx - 2) / k, (top - 30 * b) / k, (w + 4) / k, (h - top + 32 * b) / k);
+        g.fillRect((-dx - 2) / k, (top - 30 * b - dy) / k, (w + 4) / k, (h - top + 32 * b) / k);
       });
       g.setTransform(S, 0, 0, S, ox, oy);
     }
     var mv = o.lively > 0;
-    if (o.water_holo && sh.holoTile) {        // holographic: rainbow foil colours drifting through the water, and its shine
-      overTile(sh.holoTile, w / 2.4, mv ? frac(u) * w / 2.4 : 0, [["color", 0.26], ["soft-light", 0.35]]);
-      if (sh.glint) overTile(sh.glint, w / 1.6, mv ? -frac(u) * w / 1.6 : 0, [["screen", 0.6]]);
+    function glitter(per) {                   // the foil's glitter: two layers drifting apart, each fading in and out in turn (so it twinkles)
+      if (!sh.glint) return;
+      var tw = mv ? 0.5 + 0.5 * sin(TAU * 3 * u) : 0.5;
+      overTile(sh.glint, per, mv ? frac(u) * per : 0, mv ? frac(2 * u) * per : 0, [["screen", 0.25 + 0.6 * tw]]);
+      overTile(sh.glint, per * 1.37, mv ? -frac(2 * u) * per * 1.37 : 0, mv ? frac(u) * per * 1.37 : 0, [["screen", 0.25 + 0.6 * (1 - tw)]]);
     }
-    if (o.water_dichro && sh.dichroTile) {    // dichroic: cyan, magenta and gold sliding through the water, glassy glints
-      overTile(sh.dichroTile, w / 1.5, mv ? frac(u) * w / 1.5 : 0, [["color", 0.32], ["soft-light", 0.45]]);
-      if (sh.glint) overTile(sh.glint, w / 1.1, mv ? frac(2 * u) * w / 1.1 : 0, [["screen", 0.45]]);
+    if (o.water_holo && sh.holoTile) {        // holographic: soft swirls of rainbow flowing through the water in two layers, and glitter
+      var p1 = w / 1.1, p2 = w / 1.7;
+      overTile(sh.holoTile, p1, mv ? frac(u) * p1 : 0, mv ? -frac(u) * p1 : 0, [["color", 0.22], ["soft-light", 0.3]]);
+      overTile(sh.holoTile, p2, mv ? -frac(2 * u) * p2 : 0, mv ? frac(u) * p2 : 0, [["color", 0.16], ["soft-light", 0.2]]);
+      glitter(w / 2.2);
+    }
+    if (o.water_dichro && sh.dichroTile) {    // dichroic: big smooth bands of cyan, magenta and gold flowing down (on the phone they shift as it tilts)
+      var p3 = h * 0.9;
+      overTile(sh.dichroTile, p3, 0, mv ? frac(u) * p3 : 0, [["color", 0.34], ["soft-light", 0.4]]);
+      glitter(w / 1.8);
     }
     if (o.shimmer) {                          // rippling light, two layers drifting past each other
       var Lv = min(1.5, o.lively / 50.0), tile = sh.caustic, sc = w / 4.2 / tile.width;
@@ -1022,7 +1040,7 @@
     if (this.rays && this.rays.length && sh.ray) {         // light rays from the surface, swaying and glowing softly
       var ri = sh.ray;
       this.rays.forEach(function (r) {
-        var an = r.ang + (mv ? 0.035 * sin(TAU * r.m * u + r.ph) : 0), al = r.a * (mv ? 0.6 + 0.4 * sin(TAU * r.m2 * u + r.ph2) : 0.8);
+        var an = r.ang + (mv ? 0.03 * sin(TAU * r.m * u + r.ph) : 0), al = r.a * (mv ? 0.55 + 0.45 * sin(TAU * r.m2 * u + r.ph2) : 0.8);
         var kx = r.wid / ri.width, ky = r.len * (h - top + 40 * b) / ri.height, c = cos(an), s = sin(an);
         g.setTransform(S * c * kx, S * s * kx, -S * s * ky, S * c * ky, ox + r.x * S, oy + (top - 12 * b) * S);
         g.globalAlpha = min(1, 0.95 * al);
@@ -1104,9 +1122,14 @@
     g.globalAlpha = 1;
   };
 
+  var SHINE_K = 0.7;                       // (the shine: the pieces drawn again over the water, partly see-through)
   J.inWater = function () { var o = this.live.opts; return !!(o.in_water && o.water); };   // (the pieces in front float inside the water)
   J.drawFront = function (g, t, S, ox, oy) {
     if (this.items.length && !this.inWater()) this.drawItems(g, t, false, S, ox, oy);
+    var sn = this.inWater() ? clamp((+this.live.opts.in_shine || 0) / 100, 0, 1) : 0;
+    if (this.items.length && sn > 0) {        // inside the water: a shine on the pieces, so the water's colour does not make them dark
+      this.drawItems(g, t, false, S, ox, oy, SHINE_K * sn);
+    }
     if (this.nearN) this.drawNear(g, t, S, ox, oy);
   };
 

@@ -1395,7 +1395,7 @@
     var ops = [], xl = -W / 2.0 + padl, xr = W / 2.0 - padr, inner = xr - xl, cxm = (xl + xr) / 2.0, y = y0 + 22 + topExtra;
     var divider = [235, 170, 195], first = true, wh, meta = {};
     if (cfg.card_style === "Photo note") {   // a polaroid: the photo on top (the page makes it: CW.IMAGES.win4)
-      var phh = Math.round(inner / 1.18);
+      var phh = Math.round(inner / 1.25);
       meta.photo = { x: cxm, y: y0 + 14 + phh / 2, w: inner, h: phh };
       y = y0 + 14 + phh + 14;
     }
@@ -1496,11 +1496,11 @@
     if (L.style === "Envelope") return [-W / 2, -H / 2 - Math.min(90, 0.3 * W), W / 2, H / 2];
     return [-W / 2, -H / 2, W / 2, H / 2];
   }
-  var CARD_PAPER = { "Photo note": [255, 255, 252], "Heart note": [255, 214, 230], "Cloud note": [242, 247, 255], "Envelope": [255, 236, 214], "Ticket": [255, 241, 200] };
+  var CARD_PAPER = { "Photo note": [255, 226, 238], "Heart note": [255, 214, 230], "Cloud note": [242, 247, 255], "Envelope": [255, 236, 214], "Ticket": [255, 241, 200] };
   function cardLayout(cfg) {                  // where the desk card goes and what is on it (null if off or empty)
     if (!cfg.card) return null;
     if (cfg._card !== undefined) return cfg._card || null;
-    var style = cfg.card_style, W = 340.0, padl, padr, topExtra;
+    var style = cfg.card_style, W = style === "Photo note" ? 300.0 : 340.0, padl, padr, topExtra;   // (the photo note a little smaller)
     if (style === "Notebook page") { padl = 46.0; padr = 22.0; topExtra = 0.0; }
     else { padl = 22.0; padr = 22.0; topExtra = style === "Index card" ? 12.0 : 0.0; }
     var b = buildCard(cfg, W, 0.0, padl, padr, topExtra);
@@ -1547,8 +1547,9 @@
     else if (style === "Heart note" || style === "Cloud note") { /* (just the paper) */ }
     else if (style === "Photo note") {        // the photo's place (the photo itself comes below, or in the live wallpaper)
       var ph = L.meta.photo;
-      shape(C.rrect(ph.x, ph.y, ph.w / 2, ph.h / 2, 2), [232, 232, 242]);
-      shape(C.heart(ph.x, ph.y, 18), [210, 200, 225]);
+      shape(C.rrect(ph.x, ph.y, ph.w / 2 + 3, ph.h / 2 + 3, 3), WHITE);   // (a thin white edge round the photo)
+      shape(C.rrect(ph.x, ph.y, ph.w / 2, ph.h / 2, 2), [246, 236, 248]);
+      shape(C.heart(ph.x, ph.y, 18), [225, 200, 230]);
     } else if (style === "Envelope") {         // the folds of the pocket
       shape(capsule(left + 6, bottom - 6, 0, bottom - 0.32 * H, 1.2), mix(paper, [200, 120, 120], 0.35), 0.7);
       shape(capsule(W / 2.0 - 6, bottom - 6, 0, bottom - 0.32 * H, 1.2), mix(paper, [200, 120, 120], 0.35), 0.7);
