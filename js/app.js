@@ -184,7 +184,7 @@
       (S.mine || "").split("|").forEach(function (id) { if (id) used[id] = 1; });
       if (S.logo_file) used[S.logo_file] = 1;
     });
-    used.win1 = used.win2 = used.win3 = 1;   // (the picture windows' pictures are made from the settings)
+    used.win1 = used.win2 = used.win3 = used.win4 = 1;   // (the picture windows' and the note photo's pictures come from the settings)
     var keep = [], drop = [];
     imageIds().forEach(function (id) { if (used[id]) keep.push(id); else { store.del("cw_img:" + id); drop.push(id); } });
     store.set(IMG_INDEX, keep);
@@ -287,7 +287,7 @@
     if (!id) return;
     var favs = store.get("cw_favs", {});
     var used = [state].concat(Object.keys(favs).map(function (k) { return favs[k]; })).some(function (S) {
-      return [1, 2, 3].some(function (n) { return S["w" + n + "_pic"] === id; });
+      return S.card_pic === id || [1, 2, 3].some(function (n) { return S["w" + n + "_pic"] === id; });
     });
     if (used) return;
     delete WIN_SRC[id];
@@ -407,6 +407,74 @@
       shareImages([id]);
     });
   }
+  function composePhoto(src, W, view) {      // the photo note's photo: your picture filling its 1.18 : 1 place (moved and zoomed by hand)
+    var H = Math.round(W / 1.18);
+    return { w: W, h: H, frames: src.frames.map(function (f) {
+      var c = el("canvas"), g, fk = Math.max(W / f.width, H / f.height) * Math.max(1, view.zoom || 1), dw = f.width * fk, dh = f.height * fk;
+      c.width = W; c.height = H;
+      g = c.getContext("2d");
+      g.fillStyle = "#fff4fa"; g.fillRect(0, 0, W, H);
+      g.drawImage(f, (W - dw) / 2 + (view.px || 0) * (dw - W) / 2, (H - dh) / 2 + (view.py || 0) * (dh - H) / 2, dw, dh);
+      return c;
+    }) };
+  }
+  function updateCardPhoto() {               // (called before every redraw, like the windows) CW.IMAGES.win4 and CW.WIN_ANIM.win4
+    var pic = state.card && state.card_style === "Photo note" ? state.card_pic : "";
+    var view = { px: (+state.card_px || 0) / 100, py: (+state.card_py || 0) / 100, zoom: (+state.card_zoom || 100) / 100 };
+    var key = pic ? [pic, view.px, view.py, view.zoom].join("|") : "";
+    if (key && !WIN_SRC[pic]) {
+      if (!winLoading[pic]) winLoading[pic] = loadWindowPic(pic).then(function (src) { WIN_SRC[pic] = src; syncUI(); changed(0); },
+                                                                 function () { say("the note's photo is gone - please choose it again"); });
+      key = "";
+    }
+    if (key === (winKey[4] || "")) return;
+    winKey[4] = key;
+    if (!key) {
+      delete C.WIN_ANIM.win4;
+      if (C.IMAGES.win4) { delete C.IMAGES.win4; quick.images({}, ["win4"]); big.images({}, ["win4"]); }
+      return;
+    }
+    var src = WIN_SRC[pic], gif = src.frames.length > 1, anim = composePhoto(src, gif ? 320 : 560, view);
+    C.WIN_ANIM.win4 = { frames: anim.frames, dur: src.dur || 1 };
+    var still = gif ? composePhoto({ frames: [src.frames[0]] }, 560, view).frames[0] : anim.frames[0];
+    var px = still.getContext("2d").getImageData(0, 0, still.width, still.height).data;
+    C.IMAGES.win4 = { w: still.width, h: still.height, px: new Uint8Array(px.buffer), v: Date.now(), name: "the note's photo" };
+    shareImages(["win4"]);
+  }
+  function keepWindowFile(f, done) {          // reads a chosen picture or GIF and keeps it -> done(id, src, name)
+    say("reading " + f.name + "...");
+    readWindowFile(f).then(function (src) {
+      var nm = f.name.replace(/\.[^.]+$/, "");
+      src.name = nm;
+      return saveWindowPic(src, nm).then(function (id) { return id; }, function () {
+        say("it works now, but this browser could not keep the picture for next time");
+        return "wt" + Date.now().toString(36);
+      }).then(function (id) { WIN_SRC[id] = src; done(id, src, nm); });
+    }, function (e) { say(f.name + ": " + e.message); });
+  }
+  function photoBox() {                      // the photo note: choose its photo (or GIF)
+    var name = el("span", { class: "muted" }), file = el("input", { type: "file", accept: "image/*", class: "hidden-file" });
+    var pick = el("button", { type: "button", class: "btn small", text: "Choose a photo or GIF..." });
+    var clear = el("button", { type: "button", class: "btn small ghost", text: "Remove" });
+    pick.addEventListener("click", function () { file.click(); });
+    clear.addEventListener("click", function () { var old = state.card_pic; state.card_pic = ""; syncUI(); changed(0); dropWindowPic(old); });
+    file.addEventListener("change", function () {
+      var f = file.files[0];
+      file.value = "";
+      if (!f) return;
+      keepWindowFile(f, function (id, src, nm) {
+        var old = state.card_pic;
+        state.card_pic = id; state.card = true; state.card_style = "Photo note";
+        syncUI(); changed(0); dropWindowPic(old);
+        say(src.frames.length > 1 ? nm + ": a GIF with " + src.frames.length + " frames on the note" : nm + " is on the note");
+      });
+    });
+    binders.push(function () {
+      var id = state.card_pic, src = id && WIN_SRC[id];
+      name.textContent = !id ? "no photo yet" : src ? (src.name || "photo") + (src.frames.length > 1 ? " (GIF)" : "") : "photo (loading...)";
+    });
+    return el("div", { class: "field filepick" }, [pick, clear, name, file]);
+  }
   function windowBox(n) {
     var p = "w" + n + "_", name = el("span", { class: "muted" }), file = el("input", { type: "file", accept: "image/*", class: "hidden-file" });
     var pick = el("button", { type: "button", class: "btn small", text: "Choose a picture or GIF..." });
@@ -417,21 +485,13 @@
       var f = file.files[0];
       file.value = "";
       if (!f) return;
-      say("reading " + f.name + "...");
-      readWindowFile(f).then(function (src) {
-        var old = state[p + "pic"], nm = f.name.replace(/\.[^.]+$/, "");
-        src.name = nm;
-        return saveWindowPic(src, nm).then(function (id) { return id; }, function () {
-          say("the window works now, but this browser could not keep the picture for next time");
-          return "wt" + Date.now().toString(36);
-        }).then(function (id) {
-          WIN_SRC[id] = src;
-          state[p + "pic"] = id;
-          if (state[p + "shape"] === "Off") state[p + "shape"] = "Cloud";
-          syncUI(); changed(0); dropWindowPic(old);
-          say(src.frames.length > 1 ? nm + ": a GIF with " + src.frames.length + " frames in window " + n : nm + " is in window " + n);
-        });
-      }, function (e) { say(f.name + ": " + e.message); });
+      keepWindowFile(f, function (id, src, nm) {
+        var old = state[p + "pic"];
+        state[p + "pic"] = id;
+        if (state[p + "shape"] === "Off") state[p + "shape"] = "Cloud";
+        syncUI(); changed(0); dropWindowPic(old);
+        say(src.frames.length > 1 ? nm + ": a GIF with " + src.frames.length + " frames in window " + n : nm + " is in window " + n);
+      });
     });
     binders.push(function () {
       var id = state[p + "pic"], src = id && WIN_SRC[id];
@@ -549,11 +609,21 @@
       { t: "check", k: "phone_safe", l: "On a phone picture: keep the tag and card clear of the clock and the app dock" },
       { t: "note", l: "The card also moves out of the name tag's way when they would meet." },
       { t: "select", k: "card_style", l: "Paper", o: C.CARD_STYLES },
+      { t: "select", k: "card_deco", l: "Decoration", o: C.CARD_DECOS },
       { t: "check", k: "card_tape", l: "Washi tape" },
       { t: "slider", k: "card_size", l: "Card size", lo: 50, hi: 170, st: 5, u: "%" },
       { t: "slider", k: "card_tilt", l: "Tilt", lo: -8, hi: 8, st: 1, u: "\u00b0" },
+      { t: "head", l: "Photo note (a photo or GIF on top - choose \"Photo note\" as the paper)" },
+      { t: "photo" },
+      { t: "slider", k: "card_zoom", l: "Photo zoom", lo: 100, hi: 300, st: 5, u: "%" },
+      { t: "slider", k: "card_px", l: "Photo: left / right", lo: -100, hi: 100, st: 5, u: "%" },
+      { t: "slider", k: "card_py", l: "Photo: up / down", lo: -100, hi: 100, st: 5, u: "%" },
+      { t: "head", l: "On the note" },
+      { t: "check", k: "card_date", l: "Today's date and the week (the live wallpaper changes it every day)" },
+      { t: "select", k: "card_date_lang", l: "Date language", o: C.DATE_LANGS },
       { t: "check", k: "show_msg", l: "Encouragement" },
       { t: "check", k: "show_mood", l: "Mood row" },
+      { t: "select", k: "card_faces", l: "Mood faces", o: C.CARD_FACES, names: { "My pictures": "My pictures (from the Mine tab)" } },
       { t: "check", k: "show_rem", l: "Reminders" },
       { t: "select", k: "card_msg", l: "Words", o: C.MSG_NAMES },
       { t: "text", k: "card_own", l: "Or your own words (| = new line)", max: 120, ph: "YOU GOT THIS|ONE STEP AT A TIME" },
@@ -970,7 +1040,7 @@
             })()
           : it.t === "themes" ? themesBox() : it.t === "colours" ? coloursBox() : it.t === "kinds" ? kindsBox() : it.t === "logo" ? logoBox()
           : it.t === "mine" ? mineBox() : it.t === "zones" ? zonesBox() : it.t === "favs" ? favsBox() : it.t === "share" ? shareBox()
-          : it.t === "live" ? liveBox() : it.t === "window" ? windowBox(it.n) : it.t === "colour" ? colourPick(it) : null;
+          : it.t === "live" ? liveBox() : it.t === "window" ? windowBox(it.n) : it.t === "colour" ? colourPick(it) : it.t === "photo" ? photoBox() : null;
         if (node) panel.appendChild(node);
       });
       tab.addEventListener("click", function () { showTab(p[0]); });
@@ -1016,6 +1086,7 @@
   }
   function changed(delay) {
     updateWindows();
+    updateCardPhoto();
     store.set("cw_current", snapshot());
     clearTimeout(timer);
     timer = setTimeout(drawPreview, delay === undefined ? 90 : delay);
@@ -1085,7 +1156,7 @@
   function linkSettings(S, forLive) {
     var out = {};
     Object.keys(S).forEach(function (k) {
-      if (k === "mine" || k === "logo_file" || /^w[123]_pic$/.test(k) || (forLive && k === "res")) return;
+      if (k === "mine" || k === "logo_file" || /^(w[123]|card)_pic$/.test(k) || (forLive && k === "res")) return;
       if (JSON.stringify(S[k]) !== JSON.stringify(C.DEFAULTS[k])) out[k] = S[k];
     });
     if (JSON.stringify(out.cols) === JSON.stringify(themeCols(S.base))) delete out.cols;

@@ -93,7 +93,29 @@
     return out;
   }
   C.windowLayout = windowLayout;
-  C.CARD_STYLES = ["Yellow note", "Pink note", "Mint note", "Blue note", "Notebook page", "Index card"];
+  C.CARD_STYLES = ["Yellow note", "Pink note", "Mint note", "Blue note", "Notebook page", "Index card", "Photo note", "Heart note",
+                   "Cloud note", "Envelope", "Ticket"];
+  C.CARD_DECOS = ["None", "Push pin", "Paperclip", "Bow", "Mini stickers", "Doodles"];
+  C.CARD_FACES = ["Cute faces", "My pictures", "Theme stickers"];
+  C.DATE_LANGS = ["English", "Deutsch", "Fran\u00e7ais"];
+  var DATE_WORDS = {
+    "English": { d: ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"], m: ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"],
+                 w: ["M", "T", "W", "T", "F", "S", "S"] },
+    "Deutsch": { d: ["SO", "MO", "DI", "MI", "DO", "FR", "SA"], m: ["JAN", "FEB", "M\u00c4R", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ"],
+                 w: ["M", "D", "M", "D", "F", "S", "S"] },
+    "Fran\u00e7ais": { d: ["DIM", "LUN", "MAR", "MER", "JEU", "VEN", "SAM"], m: ["JANV", "FEVR", "MARS", "AVR", "MAI", "JUIN", "JUIL", "AOUT", "SEPT", "OCT", "NOV", "DEC"],
+                       w: ["L", "M", "M", "J", "V", "S", "D"] }
+  };
+  C.DATE_WORDS = DATE_WORDS;
+  function longestDate(lang) {                // (the date's letter size: every day of the year fits)
+    var q = DATE_WORDS[lang] || DATE_WORDS.English, m = 1;
+    q.d.forEach(function (d) { q.m.forEach(function (mo) { m = Math.max(m, textCells(d + " 28 " + mo)[1]); }); });
+    return m;
+  }
+  C.cardDateText = function (lang, d) {        // today on the note: "SUN 21 DEC" and the week (Monday first) with today's place
+    var q = DATE_WORDS[lang] || DATE_WORDS.English;
+    return { line: q.d[d.getDay()] + " " + d.getDate() + " " + q.m[d.getMonth()], week: q.w, today: (d.getDay() + 6) % 7 };
+  };
   var NOTE_RGB = { "Yellow note": [255, 243, 160], "Pink note": [255, 206, 224], "Mint note": [196, 242, 222], "Blue note": [205, 228, 255] };
   var TAPE_RGB = { "Yellow note": [255, 160, 195], "Pink note": [150, 220, 190], "Mint note": [255, 160, 195], "Blue note": [255, 214, 110],
                    "Notebook page": [150, 220, 190], "Index card": [255, 160, 195] };
@@ -125,6 +147,7 @@
     paper: "Off", paper_col: "Auto", paper_gap: 56, paper_str: 45, paper_thick: 100,
     pattern: "Off", pattern_col: "Auto", pattern_size: 100, pattern_str: 55, frame: "Off", frame_col: "Auto", frame_w: 100,
     card: false, card_pos: "Top right", card_style: "Yellow note", card_size: 100, card_tilt: -2, card_tape: true, card_y: 0, phone_safe: true,
+    card_deco: "None", card_faces: "Cute faces", card_date: false, card_date_lang: "English", card_pic: "", card_zoom: 100, card_px: 0, card_py: 0,
     card_msg: C.MSG_NAMES[0], card_own: "", show_msg: true, show_mood: true, show_rem: true,
     mood_words: "YAY,GOOD,OK,UGH,MONTAG", rem1: "TRINK WASSER", rem2: "PAUSE MACHEN", rem3: "KURZ DEHNEN", rem4: "AUGEN AUSRUHEN",
     mine: "", mine_share: 30, mine_tiny: false, surprise_style: "Calm"
@@ -220,6 +243,26 @@
         buf[i + 2] = trunc(buf[i + 2] + (small[o + 2] - buf[i + 2]) * al + 0.5);
         if (AL) AL[y * pw + x] = trunc(AL[y * pw + x] + (255 - AL[y * pw + x]) * al + 0.5);
         if (mask && small[o + 3] > 128) mask[y * pw + x] = 1;
+      }
+    }
+  }
+  function blitRot(pic, im, cx, cy, dw, dh, ang) {   // a see-through picture, turned by ang, centred at (cx, cy), dw x dh
+    var ca = Math.cos(ang), sa = Math.sin(ang), hx = abs(dw * ca) / 2 + abs(dh * sa) / 2 + 2, hy = abs(dw * sa) / 2 + abs(dh * ca) / 2 + 2;
+    var buf = pic.buf, AL = pic.alpha, pw = pic.w, src = im.px, sw = im.w, sh = im.h;
+    for (var y = Math.max(0, floor(cy - hy)); y < Math.min(pic.h, Math.ceil(cy + hy)); y++) {
+      for (var x = Math.max(0, floor(cx - hx)); x < Math.min(pw, Math.ceil(cx + hx)); x++) {
+        var dx = x + 0.5 - cx, dy = y + 0.5 - cy, lx = (dx * ca + dy * sa) / dw + 0.5, ly = (dy * ca - dx * sa) / dh + 0.5;
+        if (lx < 0 || ly < 0 || lx >= 1 || ly >= 1) continue;
+        var u = lx * sw - 0.5, v = ly * sh - 0.5, x0 = Math.max(0, floor(u)), y0 = Math.max(0, floor(v)), fx = Math.max(0, u - x0), fy = Math.max(0, v - y0);
+        var r = 0, g = 0, b = 0, a = 0;
+        for (var q = 0; q < 4; q++) {
+          var qx = Math.min(sw - 1, x0 + (q & 1)), qy = Math.min(sh - 1, y0 + (q >> 1)), wt = ((q & 1) ? fx : 1 - fx) * ((q >> 1) ? fy : 1 - fy), o = (qy * sw + qx) * 4, al = src[o + 3] * wt;
+          r += src[o] * al; g += src[o + 1] * al; b += src[o + 2] * al; a += al;
+        }
+        if (a <= 0.5) continue;
+        var f = a / 255, i = (y * pw + x) * 3;
+        buf[i] = trunc(buf[i] + (r / a - buf[i]) * f + 0.5); buf[i + 1] = trunc(buf[i + 1] + (g / a - buf[i + 1]) * f + 0.5); buf[i + 2] = trunc(buf[i + 2] + (b / a - buf[i + 2]) * f + 0.5);
+        if (AL) AL[y * pw + x] = trunc(AL[y * pw + x] + (255 - AL[y * pw + x]) * f + 0.5);
       }
     }
   }
@@ -1339,11 +1382,38 @@
       addText(ops, "Z", fx + r * 0.78, fy - r * 0.95, Math.max(1.3, r * 0.08), [110, 100, 190]);
     }
   }
+  function faceOrSticker(ops, cfg, i, fx, fy, r) {
+    var mk = null;
+    if (cfg.card_faces === "My pictures" && cfg.mine.length) {
+      var id = cfg.mine[i % cfg.mine.length];
+      try { prepareImage(id); mk = mineMaker(id); } catch (e) { mk = null; }
+    } else if (cfg.card_faces === "Theme stickers" && cfg.bigs.length) mk = new PyRandom(cfg.seed * 551 + i).choice(cfg.bigs);
+    if (mk) ops.push(["sticker", mk, fx, fy, r * 0.95, i]); else moodFace(ops, i, fx, fy, r);
+  }
   function maxWidth(list) { var m = 0; list.forEach(function (t) { m = Math.max(m, textCells(t)[1]); }); return m; }
   function buildCard(cfg, W, y0, padl, padr, topExtra) {
     var ops = [], xl = -W / 2.0 + padl, xr = W / 2.0 - padr, inner = xr - xl, cxm = (xl + xr) / 2.0, y = y0 + 22 + topExtra;
-    var divider = [235, 170, 195], first = true, wh;
+    var divider = [235, 170, 195], first = true, wh, meta = {};
+    if (cfg.card_style === "Photo note") {   // a polaroid: the photo on top (the page makes it: CW.IMAGES.win4)
+      var phh = Math.round(inner / 1.18);
+      meta.photo = { x: cxm, y: y0 + 14 + phh / 2, w: inner, h: phh };
+      y = y0 + 14 + phh + 14;
+    }
+    if (cfg.card_date) {                      // today's date and the week; the live wallpaper draws them every day itself
+      var dt = C.cardDateText(cfg.card_date_lang, new Date()), dcb = Math.min(2.6, inner / longestDate(cfg.card_date_lang)), wc = 2.0, step = Math.min(inner / 7, 30);
+      meta.date = { x: cxm, y: y, cell: dcb, w: inner };
+      if (!cfg._liveCard) addText(ops, dt.line, cxm, y, dcb, INK);
+      y += 7 * dcb + 9;
+      meta.week = { x0: cxm - step * 3, step: step, y: y, cell: wc };
+      if (!cfg._liveCard) dt.week.forEach(function (ch, i) {
+        if (i === dt.today) ops.push(["shape", circle(cxm - step * 3 + i * step, y + 3.5 * wc, 5.6 * wc), HEAD, 1.0]);
+        addText(ops, ch, cxm - step * 3 + i * step, y, wc, i === dt.today ? WHITE : [120, 90, 120]);
+      });
+      y += 7 * wc + 12;
+      first = false;
+    }
     if (cfg.show_msg) {
+      if (!first) { dashes(ops, xl, xr, y, divider); y += 12; }
       var lines = cfg.card_own.split("|").map(function (t) { return t.trim(); }).filter(function (t) { return t; }).slice(0, 4);
       if (!lines.length) lines = C.MESSAGES[cfg.card_msg] || C.MESSAGES[C.MSG_NAMES[0]];
       var cb = Math.min(3.3, inner / (maxWidth(lines) || 1));
@@ -1361,7 +1431,7 @@
       var widest = maxWidth(words.filter(function (t) { return t; })) || 1, cc = Math.min(2.0, (slot - 5) / widest);
       for (var i = 0; i < 5; i++) {
         var fx = xl + slot * (i + 0.5);
-        moodFace(ops, i, fx, y + r, r);
+        faceOrSticker(ops, cfg, i, fx, y + r, r);
         if (words[i]) addText(ops, words[i], fx, y + 2 * r + 6, cc, [120, 80, 110]);
       }
       y += 2 * r + 6 + 7 * cc + 8;
@@ -1383,8 +1453,50 @@
         first = false;
       }
     }
-    return [ops, y + 16 - y0];
+    return [ops, y + 16 - y0, meta];
   }
+  // the note's paper: its outline (in the note's own units) and how far it reaches round the text box W x H
+  function heartFit(W, H) {                  // the smallest heart that holds the text (the box's edges are only padding)
+    var a = W / 2 - 12, b = H / 2 - 8, pts = [[-a, -b], [a, -b], [-a, b], [a, b], [0, b], [-a, 0], [a, 0], [0, -b]], best = null;
+    for (var f = 0; f <= 0.6001; f += 0.05) {
+      var hcy = H * f, hs = Math.max(W, H) * 0.4;
+      for (var n = 0; n < 80; n++) {
+        var sd = C.heart(0, hcy, hs)[0];
+        if (pts.every(function (q) { return sd(q[0], q[1]) < -4; })) break;
+        hs *= 1.03;
+      }
+      if (!best || hs < best.hs) best = { hs: hs, hcy: hcy };
+    }
+    return best;
+  }
+  function cardBody(L) {
+    var W = L.W, H = L.H, st = L.style;
+    if (st === "Heart note") return C.heart(0, L.heart.hcy, L.heart.hs);
+    if (st === "Cloud note") {               // bumps all round
+      var bumps = [], R = 17, x, y;
+      for (x = -W / 2; x <= W / 2 + 1; x += 30) bumps.push([x, -H / 2], [x, H / 2]);
+      for (y = -H / 2 + 30; y < H / 2 - 10; y += 30) bumps.push([-W / 2, y], [W / 2, y]);
+      var box = C.rrect(0, 0, W / 2, H / 2, 10)[0];
+      return [function (px, py) {
+        var d = box(px, py);
+        for (var i = 0; i < bumps.length; i++) d = Math.min(d, hyp(px - bumps[i][0], py - bumps[i][1]) - R);
+        return d;
+      }, [0, 0, hyp(W / 2 + R, H / 2 + R)]];
+    }
+    if (st === "Ticket") {                    // round notches in both sides
+      var tb = C.rrect(0, 0, W / 2, H / 2, 8)[0];
+      return [function (px, py) { return Math.max(tb(px, py), 15 - hyp(abs(px) - W / 2, py)); }, [0, 0, hyp(W / 2, H / 2)]];
+    }
+    return C.rrect(0, 0, W / 2, H / 2, (st === "Notebook page" || st === "Index card") ? 12.0 : st === "Photo note" ? 4.0 : 6.0);
+  }
+  function cardReach(L) {                    // [left, top, right, bottom] of the paper (and an envelope's open flap)
+    var W = L.W, H = L.H;
+    if (L.style === "Heart note") { var k2 = L.heart.hs / 0.6036, by = L.heart.hcy + 0.552 * k2; return [-L.heart.hs * 1.02, by - 1.15 * k2, L.heart.hs * 1.02, by + 4]; }
+    if (L.style === "Cloud note") return [-W / 2 - 18, -H / 2 - 18, W / 2 + 18, H / 2 + 18];
+    if (L.style === "Envelope") return [-W / 2, -H / 2 - Math.min(90, 0.3 * W), W / 2, H / 2];
+    return [-W / 2, -H / 2, W / 2, H / 2];
+  }
+  var CARD_PAPER = { "Photo note": [255, 255, 252], "Heart note": [255, 214, 230], "Cloud note": [242, 247, 255], "Envelope": [255, 236, 214], "Ticket": [255, 241, 200] };
   function cardLayout(cfg) {                  // where the desk card goes and what is on it (null if off or empty)
     if (!cfg.card) return null;
     if (cfg._card !== undefined) return cfg._card || null;
@@ -1392,10 +1504,11 @@
     if (style === "Notebook page") { padl = 46.0; padr = 22.0; topExtra = 0.0; }
     else { padl = 22.0; padr = 22.0; topExtra = style === "Index card" ? 12.0 : 0.0; }
     var b = buildCard(cfg, W, 0.0, padl, padr, topExtra);
-    if (!b[0].length) { cfg._card = false; return null; }
+    if (!b[0].length && !b[2].photo && !b[2].date) { cfg._card = false; return null; }
     b = buildCard(cfg, W, -b[1] / 2.0, padl, padr, topExtra);
     var ops = b[0], H = b[1], w = cfg.w, h = cfg.h, F = Math.min(w / 1920.0, h / 1080.0) * cfg.card_size, ang = cfg.card_tilt * (Math.PI / 180);
-    var rw = W * F, rh = H * F, bw = abs(rw * Math.cos(ang)) + abs(rh * Math.sin(ang)), bh = abs(rw * Math.sin(ang)) + abs(rh * Math.cos(ang));
+    var L0 = { W: W, H: H, style: style, heart: style === "Heart note" ? heartFit(W, H) : null }, rc = cardReach(L0);
+    var rw = 2 * Math.max(-rc[0], rc[2]) * F, rh = 2 * Math.max(-rc[1], rc[3]) * F, bw = abs(rw * Math.cos(ang)) + abs(rh * Math.sin(ang)), bh = abs(rw * Math.sin(ang)) + abs(rh * Math.cos(ang));
     var tall = isTall(cfg), ft = frameThickness(cfg), mx = 0.025 * w + ft, my = (tall ? 0.06 : 0.035) * h + ft, pos = cfg.card_pos;
     var cx = pos.indexOf("right") >= 0 ? w - mx - bw / 2.0 : mx + bw / 2.0;
     var cy = pos.indexOf("Top") >= 0 ? my + bh / 2.0 : pos.indexOf("Middle") >= 0 ? h / 2.0 : h - my - (tall ? 0.115 : 0.04) * h - bh / 2.0;
@@ -1410,37 +1523,97 @@
       else if (!goDown && up < bh / 2.0) goDown = true;
       cy = inside(goDown ? down : up);
     }
-    var L = { ops: ops, W: W, H: H, F: F, cx: cx, cy: cy, ang: ang, style: style, padl: padl, rect: [cx - bw / 2.0, cy - bh / 2.0, cx + bw / 2.0, cy + bh / 2.0] };
+    var L = { ops: ops, W: W, H: H, F: F, cx: cx, cy: cy, ang: ang, style: style, padl: padl, rect: [cx - bw / 2.0, cy - bh / 2.0, cx + bw / 2.0, cy + bh / 2.0],
+              meta: b[2], heart: L0.heart };
     cfg._card = L;
     return L;
   }
-  function drawCard(pic, cfg, k) {
+  function drawCard(pic, cfg, k, decoPic) {
     var L = cardLayout(cfg);
     if (!L) return;
     var W = L.W, H = L.H, F = L.F, style = L.style, ca = Math.cos(L.ang), sa = Math.sin(L.ang), X = L.cx * k, Y = L.cy * k, s = F * k;
     pic.track = false;
-    var body = C.rrect(0, 0, W / 2.0, H / 2.0, (style === "Notebook page" || style === "Index card") ? 12.0 : 6.0);
-    pic.draw(body, [110, 50, 90], 0.17, X, Y, s, ca, sa, 2.0 * k, 4.0 * k, 7.0 * k);
-    var paper = NOTE_RGB[style] || (style === "Notebook page" ? [255, 253, 247] : [255, 255, 252]);
-    pic.draw(body, paper, 1.0, X, Y, s, ca, sa);
-    var top = -H / 2.0, left = -W / 2.0, bottom = H / 2.0, yy;
+    var body = cardBody(L), top = -H / 2.0, left = -W / 2.0, bottom = H / 2.0, yy;
+    var paper = NOTE_RGB[style] || CARD_PAPER[style] || (style === "Notebook page" ? [255, 253, 247] : [255, 255, 252]);
     function shape(sh, fill, alpha) { pic.draw(sh, fill, alpha === undefined ? 1.0 : alpha, X, Y, s, ca, sa); }
+    if (style === "Envelope") {               // the open flap behind the letter
+      var fh = Math.min(90, 0.3 * W), flap = C.polygon([[left, top + 2], [W / 2.0, top + 2], [0, top - fh]], 6);
+      pic.draw(flap, [110, 50, 90], 0.15, X, Y, s, ca, sa, 2.0 * k, 3.0 * k, 5.0 * k);
+      shape(flap, mix(paper, [230, 140, 150], 0.35));
+    }
+    pic.draw(body, [110, 50, 90], 0.17, X, Y, s, ca, sa, 2.0 * k, 4.0 * k, 7.0 * k);
+    pic.draw(body, paper, 1.0, X, Y, s, ca, sa);
     if (NOTE_RGB[style]) shape(C.rrect(0, top + 6, W / 2.0, 6, 5.0), mix(paper, [120, 80, 60], 0.18), 0.55);
+    else if (style === "Heart note" || style === "Cloud note") { /* (just the paper) */ }
+    else if (style === "Photo note") {        // the photo's place (the photo itself comes below, or in the live wallpaper)
+      var ph = L.meta.photo;
+      shape(C.rrect(ph.x, ph.y, ph.w / 2, ph.h / 2, 2), [232, 232, 242]);
+      shape(C.heart(ph.x, ph.y, 18), [210, 200, 225]);
+    } else if (style === "Envelope") {         // the folds of the pocket
+      shape(capsule(left + 6, bottom - 6, 0, bottom - 0.32 * H, 1.2), mix(paper, [200, 120, 120], 0.35), 0.7);
+      shape(capsule(W / 2.0 - 6, bottom - 6, 0, bottom - 0.32 * H, 1.2), mix(paper, [200, 120, 120], 0.35), 0.7);
+    } else if (style === "Ticket") {           // a dashed line all round, inside
+      var dc = [240, 150, 170], ins = 11;
+      for (yy = left + ins + 4; yy < W / 2.0 - ins - 6; yy += 12) { shape(capsule(yy, top + ins, yy + 6, top + ins, 1.1), dc, 0.8); shape(capsule(yy, bottom - ins, yy + 6, bottom - ins, 1.1), dc, 0.8); }
+      for (yy = top + ins + 4; yy < bottom - ins - 6; yy += 12) {
+        if (abs(yy + 3) < 22) continue;   // (the notches)
+        shape(capsule(left + ins, yy, left + ins, yy + 6, 1.1), dc, 0.8); shape(capsule(W / 2.0 - ins, yy, W / 2.0 - ins, yy + 6, 1.1), dc, 0.8);
+      }
+    }
     else if (style === "Notebook page") {
       for (yy = top + 40; yy < bottom - 10; yy += 22) shape(capsule(left + 12, yy, W / 2.0 - 10, yy, 0.8), [150, 185, 240], 0.38);
       shape(capsule(left + 36, top + 6, left + 36, bottom - 6, 1.0), [255, 140, 160], 0.65);
       [-0.3, 0.0, 0.3].forEach(function (fy) { shape(circle(left + 13, fy * H, 5.5), [205, 205, 222], 1.0); shape(circle(left + 13, fy * H + 1.2, 4.2), [232, 232, 242], 1.0); });
-    } else {
+    } else if (style === "Index card") {
       shape(capsule(left + 8, top + 30, W / 2.0 - 8, top + 30, 1.4), [255, 130, 150], 0.8);
       for (yy = top + 52; yy < bottom - 10; yy += 21) shape(capsule(left + 8, yy, W / 2.0 - 8, yy, 0.8), [150, 185, 240], 0.35);
     }
+    function stick(maker, lx, ly, size, j) {   // a sticker on the note
+      var sr = new PyRandom(cfg.seed * 733 + j);
+      sr.faces = cfg.faces;
+      drawStickerPro(pic, maker(sr, cfg.acc), X + (lx * ca - ly * sa) * s, Y + (lx * sa + ly * ca) * s, size * s, L.ang, Math.max(2.0, 0.07 * size * s), k, 0.0, 0.0, WHITE, cfg.outline_fx, (j * 0.3) % 1);
+    }
     L.ops.forEach(function (op) {
       if (op[0] === "shape") shape(op[1], op[2], op[3]);
+      else if (op[0] === "sticker") stick(op[1], op[2], op[3], op[4], op[5]);
       else {
         var lx = op[1], ly = op[2], cell = op[3], col = op[4];
         pic.draw(CELL, col, 1.0, X + (lx * ca - ly * sa) * s, Y + (lx * sa + ly * ca) * s, cell * s, ca, sa);
       }
     });
+    var im4 = C.IMAGES.win4;
+    if (style === "Photo note" && im4 && !cfg._liveCard) {   // the photo (the live wallpaper plays it itself)
+      var pp = L.meta.photo;
+      blitRot(pic, im4, X + (pp.x * ca - pp.y * sa) * s, Y + (pp.x * sa + pp.y * ca) * s, pp.w * s, pp.h * s, L.ang);
+    }
+    if (decoPic) pic = decoPic;               // (live: the decorations and the tape lie over the photo and the date)
+    var deco = cfg.card_deco || "None";
+    if (deco === "Push pin") {
+      shape(circle(3, top + 9, 11), [110, 50, 90], 0.2);
+      shape(circle(0, top + 6, 11), [235, 70, 120]);
+      shape(circle(-3, top + 3, 4), WHITE, 0.7);
+    } else if (deco === "Paperclip") {
+      var px2 = left + 46, py2 = top + 8;
+      shape(C.minus(C.rrect(px2, py2, 9, 30, 9), C.rrect(px2, py2, 6.6, 27.6, 6.6)), [168, 176, 198]);
+      shape(C.minus(C.rrect(px2, py2 + 5, 5.4, 20, 5.4), C.rrect(px2, py2 + 5, 3.2, 17.8, 3.2)), [168, 176, 198]);
+    } else if (deco === "Bow") {
+      [-1, 1].forEach(function (sx) {
+        shape(capsule(0, top + 4, sx * 12, top + 26, 4), [230, 100, 150]);
+        shape(C.ellipse(sx * 16, top + 2, 15, 10), [255, 130, 175]);
+        shape(C.ellipse(sx * 15, top + 2, 7, 4.5), [225, 90, 140]);
+      });
+      shape(circle(0, top + 2, 6.5), [235, 105, 155]);
+    } else if (deco === "Mini stickers" && cfg.bigs.length) {
+      [[W / 2.0 - 14, top + 14], [left + 14, bottom - 14], [W / 2.0 - 16, bottom - 16]].forEach(function (q, j) {
+        stick(new PyRandom(cfg.seed * 557 + j).choice(cfg.bigs), q[0], q[1], 15, 20 + j);
+      });
+    } else if (deco === "Doodles") {
+      [[W / 2.0 - 16, top + 16, 0], [left + 14, bottom - 16, 1], [W / 2.0 - 18, bottom - 18, 1], [left + 16, top + 18, 0]].forEach(function (q, j) {
+        var dcol = j % 2 ? [120, 170, 240] : HEAD;
+        if (q[2]) shape(C.minus(C.heart(q[0], q[1], 9), C.heart(q[0], q[1] + 0.8, 5.6)), dcol, 0.9);
+        else shape(C.minus(star(q[0], q[1], 10, 5, 0.5, 0.1), star(q[0], q[1], 5.2, 5, 0.5, 0.1)), dcol, 0.9);
+      });
+    }
     if (cfg.card_tape) {
       var tcol = TAPE_RGB[style] || [255, 160, 195], tx = X + (0.0 * ca - top * sa) * s, ty = Y + (0.0 * sa + top * ca) * s;
       drawTape(pic, tx, ty, 116.0 * s, 30.0 * s, L.ang + 3.0 * (Math.PI / 180), tcol, k);
@@ -1605,7 +1778,8 @@
       frame_metal: S.frame_metal, frame_sheen: S.frame_sheen, frame_orn: S.frame_orn, frame_orn_size: (parseFloat(S.frame_orn_size) || 100) / 100, frame_orn_seed: parseInt(S.frame_orn_seed, 10) || 0,
       outline_fx: S.outline_fx, tag_fx: S.tag_fx,
       card: !!S.card, card_pos: pick(S.card_pos, C.CARD_POS, "Top right"), card_style: pick(S.card_style, C.CARD_STYLES, "Yellow note"),
-      card_size: pc("card_size"), card_tilt: parseFloat(S.card_tilt), card_tape: !!S.card_tape, card_y: pc("card_y") || 0, phone_safe: S.phone_safe !== false,
+      card_size: pc("card_size"), card_tilt: parseFloat(S.card_tilt), card_tape: !!S.card_tape,
+      card_deco: S.card_deco, card_faces: S.card_faces, card_date: !!S.card_date, card_date_lang: S.card_date_lang, card_y: pc("card_y") || 0, phone_safe: S.phone_safe !== false,
       card_msg: S.card_msg, card_own: S.card_own || "", show_msg: !!S.show_msg, show_mood: !!S.show_mood, show_rem: !!S.show_rem,
       mood_words: S.mood_words || "", rems: [S.rem1, S.rem2, S.rem3, S.rem4],
       mine: (S.mine || "").split("|").filter(function (p) { return p; }), mine_share: pc("mine_share"), mine_tiny: !!S.mine_tiny,
@@ -1733,6 +1907,7 @@
   };
   C.buildLive = function (cfg, progress) {
     var t0 = Date.now(), out = { w: cfg.w, h: cfg.h, seed: cfg.seed, world: cfg.world, mine: cfg.mine.slice() };   // (mine: for the jar)
+    cfg._liveCard = true;                     // (the note's date and photo: the player draws them, every day / every frame)
     C.LOGO_ERROR[0] = "";
     C.MINE_ERRORS.length = 0;
     var ws = waveSetup(cfg, cfg.h);
@@ -1790,8 +1965,13 @@
       out.frameL = crop(fl);
     }
     if (!tagUnder) drawTag(topL, cfg, 1.0);
-    drawCard(topL, cfg, 1.0);
+    var CL = cardLayout(cfg), cm = CL && CL.meta, cardTopL = null;   // the note's photo and today's date: the player draws them
+    out.cardLive = CL && (cm.date || cm.photo) ? { cx: CL.cx, cy: CL.cy, ang: CL.ang, F: CL.F, photo: cm.photo || null, date: cm.date || null,
+                                                   week: cm.week || null, lang: cfg.card_date_lang || "English", ink: INK, head: HEAD } : null;
+    if (out.cardLive) cardTopL = layer(cfg);  // (and then the pin, clip, bow and tape go over them: a layer of their own)
+    drawCard(topL, cfg, 1.0, cardTopL);
     out.top = crop(topL);
+    out.cardTop = cardTopL ? crop(cardTopL) : null;
     var screen = null;                        // scanlines, film grain and dark corners lie over the whole screen
     if (cfg.scan > 0 || cfg.grain > 0 || cfg.vig > 0) {
       screen = layer(cfg);

@@ -70,7 +70,8 @@
       return { y0: wv.y0, amp: wv.amp, wl: wv.wl, phs: wv.phs, drop: wv.drop, mainStrip: s1, lightStrip: s2,
                main: self.ctx.createPattern(s1, "repeat-x"), light: self.ctx.createPattern(s2, "repeat-x") };
     });
-    ["under", "sheen", "top", "screen", "frameL"].forEach(function (k) { self[k] = D[k] ? { x: D[k].x, y: D[k].y, c: canvasFor(D[k]) } : null; });
+    this.dateCv = null;
+    ["under", "sheen", "top", "screen", "frameL", "cardTop"].forEach(function (k) { self[k] = D[k] ? { x: D[k].x, y: D[k].y, c: canvasFor(D[k]) } : null; });
     var SC = D.scene;                         // a big scene (scenes.js): still sky and front, moving pictures, stars, grid
     this.scenePlan = SC ? {
       back: SC.back ? { x: SC.back.x, y: SC.back.y, c: canvasFor(SC.back) } : null,
@@ -226,6 +227,7 @@
     if (o.sweep && !still) this.drawSweep(g, u, w, h);
     if (this.shoot && !still) this.drawShootingStar(g, u, w);
     if (this.top) g.drawImage(this.top.c, this.top.x, this.top.y);
+    if (D.cardLive) { this.drawCardLive(g, t, still); if (this.cardTop) g.drawImage(this.cardTop.c, this.cardTop.x, this.cardTop.y); }
     if (this.glitches.length && !still) this.drawGlitch(g, u, w);
     if (this.screen) g.drawImage(this.screen.c, this.screen.x, this.screen.y);
     if (split) this.drawSplit(ctx, W, H, D.split * w / 1920.0 * S);
@@ -265,6 +267,46 @@
       }
       g.globalAlpha = 1;
     }
+  };
+  // the sticky note's photo (app.js makes its frames: CW.WIN_ANIM.win4; a GIF plays) and today's date, turned like the note
+  L.drawCardLive = function (g, t, still) {
+    var Q = this.data.cardLive, F = Q.F, a = Q.photo && C.WIN_ANIM && C.WIN_ANIM.win4, n = a ? a.frames.length : 0;
+    g.save();
+    g.translate(Q.cx, Q.cy); g.rotate(Q.ang);
+    if (n) {
+      var i = n > 1 && !still ? floor(t / a.dur) % n : 0, p = Q.photo;
+      g.drawImage(a.frames[i], (p.x - p.w / 2) * F, (p.y - p.h / 2) * F, p.w * F, p.h * F);
+    }
+    if (Q.date) {
+      var now = new Date(), day = now.toDateString();
+      if (!this.dateCv || this.dateDay !== day) { this.dateDay = day; this.dateCv = C.cardDateCanvas(Q, now); }
+      g.drawImage(this.dateCv.c, this.dateCv.x, this.dateCv.y);
+    }
+    g.restore();
+  };
+  C.cardDateCanvas = function (Q, d) {         // today on the note: the date and the week, at the note's size (top left: x, y)
+    var F = Q.F, D = Q.date, K = Q.week, dt = C.cardDateText(Q.lang, d);
+    var x0 = D.x - D.w / 2 - 6, y0 = D.y - 4, x1 = D.x + D.w / 2 + 6, y1 = K.y + 10 * K.cell;
+    var cv = document.createElement("canvas"), g = cv.getContext("2d");
+    cv.width = Math.ceil((x1 - x0) * F) + 2; cv.height = Math.ceil((y1 - y0) * F) + 2;
+    g.scale(F, F); g.translate(-x0, -y0);
+    function rgb(c) { return "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")"; }
+    function text(s, cx, y, cell, c) {          // (the note's little pixel letters)
+      var tc = C.textCells(s), xs = cx - tc[1] * cell / 2;
+      g.fillStyle = rgb(c);
+      tc[0].forEach(function (q) {
+        g.beginPath();
+        if (g.roundRect) g.roundRect(xs + q[0] * cell, y + q[1] * cell, cell, cell, 0.12 * cell); else g.rect(xs + q[0] * cell, y + q[1] * cell, cell, cell);
+        g.fill();
+      });
+    }
+    text(dt.line, D.x, D.y, D.cell, Q.ink);
+    dt.week.forEach(function (ch, i) {
+      var cx = K.x0 + i * K.step;
+      if (i === dt.today) { g.fillStyle = rgb(Q.head); g.beginPath(); g.arc(cx, K.y + 3.5 * K.cell, 5.6 * K.cell, 0, TAU); g.fill(); }
+      text(ch, cx, K.y, K.cell, i === dt.today ? [255, 255, 255] : [120, 90, 120]);
+    });
+    return { c: cv, x: x0 * F, y: y0 * F };
   };
   // the picture windows (app.js makes their frames: CW.WIN_ANIM): a GIF plays at its own pace, the windows float gently
   L.drawWindows = function (g, t, u, still) {

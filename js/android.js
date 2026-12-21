@@ -53,6 +53,25 @@
     return { sheets: sheets, e: where };
   };
 
+  // the sticky note's photo (every frame of a GIF) and what the phone needs to write today's date itself: the day and month
+  // names and every letter they use, as little squares (x, y, x, y ...; d: a letter with dots, two rows taller)
+  function cardPack(Q, small) {
+    var o = { cx: Q.cx, cy: Q.cy, ang: Q.ang, F: Q.F, ink: Q.ink, head: Q.head, photo: null, date: null };
+    var a = Q.photo && C.WIN_ANIM && C.WIN_ANIM.win4;
+    if (a && a.frames.length) o.photo = { x: Q.photo.x, y: Q.photo.y, w: Q.photo.w, h: Q.photo.h, dur: a.dur, frames: a.frames.map(function (c) { return small(c); }) };
+    if (Q.date && Q.week) {
+      var q = C.DATE_WORDS[Q.lang] || C.DATE_WORDS.English, seen = {}, glyphs = {};
+      Array.from(q.d.concat(q.m, q.w).join("") + "0123456789 ").forEach(function (ch) {
+        if (seen[ch]) return;
+        seen[ch] = 1;
+        var tc = C.textCells(ch), c = [];
+        tc[0].forEach(function (p) { c.push(p[0], p[1]); });
+        glyphs[ch] = { w: tc[1], d: tc[2] > 7, c: c };
+      });
+      o.date = Q.date; o.week = Q.week; o.days = q.d; o.months = q.m; o.weekL = q.w; o.glyphs = glyphs;
+    }
+    return o;
+  }
   // the live wallpaper D (from CW.buildLive) with these live settings -> the app's wallpaper; resolves with
   // "updated" (it is already the phone's wallpaper) or "chooser" (Android asks to confirm)
   C.packLive = function (D, opts, onProgress) {
@@ -78,6 +97,7 @@
           return { y0: wv.y0, amp: wv.amp, wl: wv.wl, phs: wv.phs, drop: wv.drop, main: file(wv.mainStrip), light: file(wv.lightStrip) };
         }),
         under: layer("under"), sheen: layer("sheen"), top: layer("top"), screen: layer("screen"), frameL: layer("frameL"),
+        cardTop: layer("cardTop"), card: D.cardLive ? cardPack(D.cardLive, small) : null,
         sprites: L.sprites.map(function (sp) {
           var o = pick(sp, ["x", "y", "cx", "cy", "s", "big", "move", "m", "m2", "ph", "ph2", "dir", "blinks", "glint"]);
           o.img = small(sp.img); o.blink = small(sp.blinkImg);

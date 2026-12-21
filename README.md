@@ -29,6 +29,10 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   in the live wallpaper the frame can lie under the glitter jar's water
 - writing-paper lines, patterns and frames, a name tag with a logo, a desk card with encouragements, a mood row and reminders;
   on a phone picture the tag and the card keep clear of the clock and the app dock, and the card steps out of the tag's way
+- more sticky notes: a photo note (your photo or GIF on top, like an instant photo; the GIF plays in the live wallpaper),
+  a heart, a cloud, an envelope and a ticket; a push pin, paperclip, bow, mini stickers or doodles on it; today's date
+  and the week (English, Deutsch, Français - the live wallpaper writes the new date itself every day); mood faces
+  can be the theme's stickers or your own pictures
 - your own pictures as stickers (a PNG with a see-through background is cut out along its outline)
 - picture windows: up to three cut-outs (cloud, heart, star, circle, rounded square, arch, rainbow, flower) with your
   own picture or GIF inside - a GIF plays on the live wallpaper; the stickers keep out of them. Move each window by hand,
@@ -85,8 +89,8 @@ Plain HTML, CSS and JavaScript - no build step, no libraries. It also works offl
 The engine is a port of the desktop app `cute_wallpaper_mega.py` (with `_ultra`, `_pro`, `_worlds`, `_stationery`, `cute_wallpaper.py`).
 The same settings and picture number give the **same picture, pixel for pixel** - checked by rendering test settings in Python
 and comparing every pixel in Chrome (14 of 14 test pictures identical, 120 of 120 surprise settings identical).
-Only in the web app (the desktop app does not have them): the scenes, the big stickers, the card's middle spots and the
-up / down sliders, and the phone placement of the tag and card. All but the last change nothing at their defaults; the
+Only in the web app (the desktop app does not have them): the scenes, the big stickers, the card's middle spots, the new
+note papers, decorations, date and sticker faces, the up / down sliders, and the phone placement of the tag and card. All but the last change nothing at their defaults; the
 phone placement is on by default, so the tests switch it off (`phone_safe: false`).
 The favourites file is the same format as the desktop app's `cute_wallpaper_favourites.json`.
 
