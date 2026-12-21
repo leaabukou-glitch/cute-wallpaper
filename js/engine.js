@@ -425,22 +425,54 @@
     });
     var L = tagLayout(cfg), pad;
     if (L) { pad = 0.02 * Math.min(w, h); out.push([L.x0 - pad, L.y0 - pad, L.x1 + pad, L.y1 + pad]); }
-    if (cfg.win_calm) windowLayout(cfg).forEach(function (r) {   // no stickers over the picture windows
-      var p2 = 0.015 * Math.min(w, h);
-      out.push([r.x - r.w / 2 - p2, r.y - r.h / 2 - p2, r.x + r.w / 2 + p2, r.y + r.h / 2 + p2]);
-    });
     var cl = cardLayout(cfg);
     if (cl) { pad = 0.02 * Math.min(w, h); out.push([cl.rect[0] - pad, cl.rect[1] - pad, cl.rect[2] + pad, cl.rect[3] + pad]); }
     return out;
   }
+  function windowKeepOut(cfg) {               // no stickers over the picture windows: their own outlines (not their boxes),
+    var out = [], w = cfg.w, h = cfg.h;       // so the stickers come close all round a heart, a star or a cloud
+    if (!cfg.win_calm) return out;
+    windowLayout(cfg).forEach(function (r) {
+      var im = C.IMAGES[r.id];
+      if (!im || !im.px) return;
+      var G = 48, ny = Math.max(1, Math.round(G * r.h / r.w)), cw = r.w / G, ch = r.h / ny, x0 = r.x - r.w / 2, y0 = r.y - r.h / 2;
+      var solid = new Uint8Array(G * ny), edge = [], gx, gy;
+      for (gy = 0; gy < ny; gy++) for (gx = 0; gx < G; gx++) {   // a cell is solid if any of its 4 samples is (the edge, not the soft shadow)
+        var hit = 0;
+        for (var q = 0; q < 4 && !hit; q++) {
+          var px = Math.min(im.w - 1, Math.floor((gx + 0.25 + 0.5 * (q & 1)) / G * im.w)), py = Math.min(im.h - 1, Math.floor((gy + 0.25 + 0.5 * (q >> 1)) / ny * im.h));
+          if (im.px[4 * (py * im.w + px) + 3] > 100) hit = 1;
+        }
+        solid[gy * G + gx] = hit;
+      }
+      for (gy = 0; gy < ny; gy++) for (gx = 0; gx < G; gx++) {
+        if (!solid[gy * G + gx]) continue;
+        if (gx === 0 || gy === 0 || gx === G - 1 || gy === ny - 1 || !solid[gy * G + gx - 1] || !solid[gy * G + gx + 1] || !solid[(gy - 1) * G + gx] || !solid[(gy + 1) * G + gx])
+          edge.push([x0 + (gx + 0.5) * cw, y0 + (gy + 0.5) * ch]);
+      }
+      out.push({ x0: x0, y0: y0, x1: x0 + r.w, y1: y0 + r.h, G: G, ny: ny, cw: cw, ch: ch, solid: solid, edge: edge,
+                 pad: 0.008 * Math.min(w, h) + 0.75 * Math.max(cw, ch) + (r.bob || 0) });
+    });
+    return out;
+  }
   function makeJobs(cfg) {                    // where every sticker goes (same number = same layout)
     var w = cfg.w, h = cfg.h, seed = cfg.seed, base = Math.min(w / 1920.0, h / 1080.0);
-    var area = w * h / (1920.0 * 1080.0) / (base * base), scale = base * cfg.size, rects = zoneRects(cfg);
+    var area = w * h / (1920.0 * 1080.0) / (base * base), scale = base * cfg.size, rects = zoneRects(cfg), keep = windowKeepOut(cfg);
     var rp = new PyRandom(seed * 7 + 2), placed = [], jobs = [];
     function free(x, y, r, gap) {
       for (var i = 0; i < rects.length; i++) {
         var q = rects[i], dx = Math.max(q[0] - x, 0.0, x - q[2]), dy = Math.max(q[1] - y, 0.0, y - q[3]);
         if (dx * dx + dy * dy < r * r) return false;
+      }
+      for (i = 0; i < keep.length; i++) {     // (a window: inside its outline, or too close to it)
+        var K = keep[i], R = r + K.pad, ex = Math.max(K.x0 - x, 0.0, x - K.x1), ey = Math.max(K.y0 - y, 0.0, y - K.y1);
+        if (ex * ex + ey * ey >= R * R) continue;
+        var cx = Math.floor((x - K.x0) / K.cw), cy = Math.floor((y - K.y0) / K.ch);
+        if (cx >= 0 && cy >= 0 && cx < K.G && cy < K.ny && K.solid[cy * K.G + cx]) return false;
+        for (var e = 0; e < K.edge.length; e++) {
+          var ed = K.edge[e], ddx = x - ed[0], ddy = y - ed[1];
+          if (ddx * ddx + ddy * ddy < R * R) return false;
+        }
       }
       for (i = 0; i < placed.length; i++) {
         var p = placed[i];
@@ -459,7 +491,9 @@
         }
       }
     }
-    [[cfg.bigs, trunc(26 * cfg.big * area), 62, 92, 26, true], [cfg.smalls, trunc(90 * cfg.tiny * area), 13, 30, 14, false]].forEach(function (g) {
+    var nBig = trunc(26 * cfg.big * area);
+    if (cfg.mine_all && cfg.mine_share > 0 && nBig > 0) nBig = Math.max(nBig, cfg.mine.length);   // (a place for every one of your pictures)
+    [[cfg.bigs, nBig, 62, 92, 26, true], [cfg.smalls, trunc(90 * cfg.tiny * area), 13, 30, 14, false]].forEach(function (g) {
       var makers = g[0], count = g[1];
       if (!makers.length) return;
       var got = 0;
