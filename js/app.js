@@ -152,12 +152,33 @@
     ids.forEach(function (id) { if (C.IMAGES[id]) out[id] = C.IMAGES[id]; });
     quick.images(out); big.images(out);
   }
+  // Your pictures are kept in the big picture storage (IndexedDB, hundreds of them fit); the list of them stays in the
+  // small one (localStorage, about 5 MB in all), where the pictures themselves were kept until 2026-12-22: those move over
+  // by themselves the next time they are loaded.
+  function imgKey(id) { return "img:" + id; }
+  function keepImage(id, im) {               // -> true if it is kept
+    var cv = el("canvas");
+    cv.width = im.w; cv.height = im.h;
+    cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(im.px.buffer.slice(0)), im.w, im.h), 0, 0);
+    return new Promise(function (ok) { cv.toBlob(ok, "image/png"); }).then(function (blob) {
+      if (!blob) throw new Error("no picture");
+      return idbDo("readwrite", function (st) { return st.put({ name: im.name, blob: blob }, imgKey(id)); });
+    }).then(function () { return true; }, function () { return false; });
+  }
   function loadStoredImages() {
     var ids = imageIds();
     return Promise.all(ids.map(function (id) {
       var rec = store.get("cw_img:" + id, null);
-      if (!rec) return null;
-      return decodeToRGBA(rec.url).then(function (im) { im.name = rec.name; C.IMAGES[id] = im; }, function () { return null; });
+      if (rec) return decodeToRGBA(rec.url).then(function (im) {
+        im.name = rec.name; C.IMAGES[id] = im;
+        return keepImage(id, im).then(function (ok) { if (ok) store.del("cw_img:" + id); });   // (moved: room in the small storage)
+      }, function () { return null; });
+      return idbDo("readonly", function (st) { return st.get(imgKey(id)); }).then(function (r) {
+        if (!r || !r.blob) return null;
+        var url = URL.createObjectURL(r.blob);
+        return decodeToRGBA(url).then(function (im) { URL.revokeObjectURL(url); im.name = r.name; C.IMAGES[id] = im; },
+                                      function () { URL.revokeObjectURL(url); return null; });
+      }, function () { return null; });
     })).then(function () { shareImages(Object.keys(C.IMAGES)); });
   }
   function addImageFile(file) {             // a picture file -> at most 512 pixels (like the desktop app), kept under a new id
@@ -168,10 +189,12 @@
           var small = C.shrinkImage(im.w, im.h, im.px, 512), id = "img" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
           small.name = file.name.replace(/\.[^.]+$/, "");
           C.IMAGES[id] = small;
-          var kept = store.set("cw_img:" + id, { name: small.name, url: toDataURL(small) });
-          if (kept) store.set(IMG_INDEX, imageIds().concat([id]));
-          shareImages([id]);
-          resolve({ id: id, kept: kept });
+          keepImage(id, small).then(function (kept) {
+            if (!kept) kept = store.set("cw_img:" + id, { name: small.name, url: toDataURL(small) });   // (no big storage: the small one)
+            if (kept) store.set(IMG_INDEX, imageIds().concat([id]));
+            shareImages([id]);
+            resolve({ id: id, kept: kept });
+          });
         }, reject);
       };
       rd.onerror = function () { reject(new Error("could not read the file")); };
@@ -186,7 +209,11 @@
     });
     used.win1 = used.win2 = used.win3 = used.win4 = 1;   // (the picture windows' and the note photo's pictures come from the settings)
     var keep = [], drop = [];
-    imageIds().forEach(function (id) { if (used[id]) keep.push(id); else { store.del("cw_img:" + id); drop.push(id); } });
+    imageIds().forEach(function (id) {
+      if (used[id]) { keep.push(id); return; }
+      store.del("cw_img:" + id); drop.push(id);
+      idbDo("readwrite", function (st) { return st.delete(imgKey(id)); }).catch(function () {});
+    });
     store.set(IMG_INDEX, keep);
     Object.keys(C.IMAGES).forEach(function (id) { if (!used[id]) { C.forgetImage(id); delete C.IMAGES[id]; drop.push(id); } });
     if (drop.length) { quick.images({}, drop); big.images({}, drop); }
