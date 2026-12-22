@@ -90,7 +90,8 @@
     this.yh = trunc(h * 0.64);                // the horizon (where the synthwave sun's horizon is)
     this.back = null; this.front = null; this.sky = []; this.stars = []; this.grid = null;
     this.mode = max(0, C.SCENE_COLOURS.indexOf(cfg && cfg.scene_cols));   // 1: your gradient, 2: your colours at night
-    this.cols = cfg && cfg.colours && cfg.colours.length === 3 ? cfg.colours : null;
+    var cc = cfg && cfg.colours;                // (more colours, like a pride flag's: the top, middle and bottom ones)
+    this.cols = cc && cc.length >= 3 ? (cc.length === 3 ? cc : [cc[0], cc[Math.floor(cc.length / 2)], cc[cc.length - 1]]) : null;
     this.acc = (cfg && cfg.acc) || [];
     if (!this.cols) this.mode = 0;
   }

@@ -92,6 +92,7 @@
       var sh = J ? J.sharedImages() : null;
       var P = {
         version: 2, w: D.w, h: D.h, seed: D.seed, world: D.world, opts: opts,
+        layerCols: J && (opts.layers | 0) >= 3 ? C.jarLayerColours(opts) : null,   // (a pride flag's stripes in the water)
         grad: file(L.grad),
         waves: L.waves.map(function (wv) {
           return { y0: wv.y0, amp: wv.amp, wl: wv.wl, phs: wv.phs, drop: wv.drop, main: file(wv.mainStrip), light: file(wv.lightStrip) };

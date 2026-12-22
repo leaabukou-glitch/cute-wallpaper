@@ -32,6 +32,31 @@
     "Galaxy": ["#965aff", "#eb5ad2", "#5078ff", "#e6e6ff", "#ffd76e", "#6e46c8"],
     "Gold and silver": ["#ffd76e", "#f5c046", "#ffe9a8", "#e8ecf4", "#c9d1e0", "#fff6dc"]
   };
+  // pride flags: their stripes from the top down (the background's flag colours, layers in the water, glitter colours)
+  C.PRIDE_FLAGS = [
+    ["Trans", ["#5bcefa", "#f5a9b8", "#ffffff", "#f5a9b8", "#5bcefa"]],
+    ["Rainbow pride", ["#e40303", "#ff8c00", "#ffed00", "#008026", "#24408e", "#732982"]],
+    ["Lesbian", ["#d52d00", "#ff9a56", "#ffffff", "#d362a4", "#a30262"]],
+    ["Gay", ["#078d70", "#26ceaa", "#98e8c1", "#ffffff", "#7bade2", "#5049cc", "#3d1a78"]],
+    ["Bi", ["#d60270", "#d60270", "#9b4f96", "#0038a8", "#0038a8"]],
+    ["Pan", ["#ff218c", "#ffd800", "#21b1ff"]],
+    ["Nonbinary", ["#fcf434", "#ffffff", "#9c59d1", "#2c2c2c"]],
+    ["Genderfluid", ["#ff76a4", "#ffffff", "#c011d7", "#000000", "#2f3cbe"]],
+    ["Genderqueer", ["#b57edc", "#ffffff", "#4a8123"]],
+    ["Agender", ["#000000", "#bcc4c7", "#ffffff", "#b7f684", "#ffffff", "#bcc4c7", "#000000"]],
+    ["Demigirl", ["#7f7f7f", "#c4c4c4", "#fdadc8", "#ffffff", "#fdadc8", "#c4c4c4", "#7f7f7f"]],
+    ["Demiboy", ["#7f7f7f", "#c4c4c4", "#9ad9eb", "#ffffff", "#9ad9eb", "#c4c4c4", "#7f7f7f"]],
+    ["Asexual", ["#000000", "#a3a3a3", "#ffffff", "#800080"]],
+    ["Aromantic", ["#3da542", "#a7d379", "#ffffff", "#a9a9a9", "#000000"]],
+    ["Aroace", ["#e28c00", "#eccd00", "#ffffff", "#62aedc", "#203856"]]
+  ];
+  C.flagColours = function (name, pastel) {    // -> [[r, g, b], ...] (pastel: softer, a third of the way to white)
+    var f = C.PRIDE_FLAGS.filter(function (q) { return q[0] === name; })[0];
+    return f ? f[1].map(function (hx) { var c = rgb(hx); return pastel ? C.mix(c, [255, 255, 255], 0.35) : c; }) : null;
+  };
+  C.PRIDE_FLAGS.forEach(function (f) {          // glitter in a flag's colours (each colour once)
+    PALETTES[f[0] + " flag"] = f[1].filter(function (hx, i) { return f[1].indexOf(hx) === i; });
+  });
   C.JAR_PALETTES = Object.keys(PALETTES).concat(["Like the picture"]);
   C.JAR_DEFAULTS = { jar: false, water: true, water_col: "#8ccbff", water_str: 45, water_lvl: 90, shimmer: true,
                      glitter: 2, sequins: 2, shapes: "star,heart,moon,flower,dot,fish,butterfly,shell", palette: "Rainbow",
@@ -46,7 +71,8 @@
   C.BUBBLE_COLOURS = [["clear", "Clear"], ["rainbow", "Pastel rainbow"], ["palette", "Like the glitter"]];
   var BUBBLE_RAINBOW = [[255, 110, 185], [255, 160, 90], [255, 215, 70], [90, 220, 150], [90, 175, 255], [165, 120, 255]];
   C.TRINKET_AMOUNTS = [[0, "Off"], [1, "A few"], [2, "Some"], [3, "Lots"]];
-  C.WATER_LAYERS = [[0, "Plain"], [1, "Rainbow layers"], [2, "Layers in shades of the colour"]];
+  C.WATER_LAYERS = [[0, "Plain"], [1, "Rainbow layers"], [2, "Layers in shades of the colour"]].concat(
+    C.PRIDE_FLAGS.map(function (f, i) { return [3 + i, f[0] + " flag stripes"]; }));
 
   // ------------------------------------------------------------------ little pictures, drawn once
   function rgb(hex) { var n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
@@ -680,7 +706,10 @@
   // peach, pink (a little more than pastel, as the water is see-through); or shades of the water's colour: a pale tint
   // at the top to a deep shade at the bottom, so every layer shows (a dark colour like Night goes darker still)
   var RAINBOW = [[194, 133, 255], [148, 148, 255], [102, 189, 255], [97, 235, 168], [255, 224, 77], [255, 158, 102], [255, 112, 179]];
-  function layerColours(mode, col) {
+  function layerColours(mode, col) {          // (a pride flag: its stripes, as many layers as it has, a little softer
+    if (mode >= 3 && C.PRIDE_FLAGS[mode - 3]) {  // as the water tints the picture: strong red or black went muddy)
+      return C.flagColours(C.PRIDE_FLAGS[mode - 3][0], false).map(function (c) { return C.mix(c, [255, 255, 255], 0.25); });
+    }
     if (mode !== 2) return RAINBOW;
     var hsv = rgbToHsv(col), out = [], dark = hsv[2] < 0.6;
     var sLo = 0.08 + 0.2 * hsv[1], sHi = clamp(0.42 + 0.5 * max(hsv[1], 0.2), 0, 1);
@@ -692,6 +721,8 @@
     }
     return out;
   }
+
+  C.jarLayerColours = function (o) { return layerColours(o.layers | 0, rgb(o.water_col || "#8ccbff")); };   // (for the phone)
 
   // ------------------------------------------------------------------ shaking
   // strength about 0.4 (a tap) to 1.4 (a wild shake); dir -1 to 1 = which way the jar was pushed
@@ -872,7 +903,7 @@
     }
     var cols = layerColours(o.layers | 0, rgb(o.water_col || "#8ccbff")), px = R.d.data, sy = R.sy, wv = R.wv, col = R.col, row = R.row;
     if (o.water_shift && o.lively > 0) cols = cols.map(function (c) { return hueShift(c, u); });   // (colour-changing water)
-    var thick = (h - max(0, L)) / 7, M = 0, Lv = o.lively / 50.0, ph0 = Lv > 0 ? TAU * 2 * u : 0;
+    var NL = cols.length, thick = (h - max(0, L)) / NL, M = 0, Lv = o.lively / 50.0, ph0 = Lv > 0 ? TAU * 2 * u : 0;
     row.fill(0);
     for (k = 0; k < this.shakes.length; k++) {               // how stirred up it is: each recent shake swirls it
       var sk = this.shakes[k], tau = t - sk.t;
@@ -895,19 +926,19 @@
       wv[i] = 0.06 * sin((i + 0.5) * q * K * 2.2 + ph0);
       if (sy[i] < top) top = sy[i];
     }
-    var N = 128, lut = R.lut || (R.lut = new Uint8ClampedArray(7 * N * 3));   // the colour of every 1/128 of a layer
-    for (var n = 0; n < 7 * N; n++) {
-      var bd = (n + 0.5) / N, li = floor(bd), f = bd - li, ca = cols[li], cb = cols[li < 6 ? li + 1 : 6];
-      var mx = f > 0.78 ? smooth((f - 0.78) / 0.22) : 0, lift = li < 6 && f > 0.9 ? smooth((f - 0.9) / 0.1) * (1 - M) * 20 : 0;   // (a light line)
+    var N = 128, lut = R.lut && R.lut.length === NL * N * 3 ? R.lut : (R.lut = new Uint8ClampedArray(NL * N * 3));   // the colour of every 1/128 of a layer
+    for (var n = 0; n < NL * N; n++) {
+      var bd = (n + 0.5) / N, li = floor(bd), f = bd - li, ca = cols[li], cb = cols[li < NL - 1 ? li + 1 : NL - 1];
+      var mx = f > 0.78 ? smooth((f - 0.78) / 0.22) : 0, lift = li < NL - 1 && f > 0.9 ? smooth((f - 0.9) / 0.1) * (1 - M) * 20 : 0;   // (a light line)
       lut[3 * n] = ca[0] + (cb[0] - ca[0]) * mx + lift; lut[3 * n + 1] = ca[1] + (cb[1] - ca[1]) * mx + lift; lut[3 * n + 2] = ca[2] + (cb[2] - ca[2]) * mx + lift;
     }
-    var j0 = max(0, floor(top / q) - 1), o4 = 4 * j0 * cw, last = 7 * N - 1;   // (above the water nothing shows)
+    var j0 = max(0, floor(top / q) - 1), o4 = 4 * j0 * cw, last = NL * N - 1;   // (above the water nothing shows)
     for (j = j0; j < ch; j++) {
       var y = (j + 0.5) * q, r = 6 * j, P1 = row[r], Q1 = row[r + 1], P2 = row[r + 2], Q2 = row[r + 3], P3 = row[r + 4], Q3 = row[r + 5];
       for (i = 0; i < cw; i++, o4 += 4) {
         var band = (y - sy[i]) / thick + wv[i];
         if (stir) { var c = 6 * i; band += col[c] * P1 + col[c + 1] * Q1 + col[c + 2] * P2 + col[c + 3] * Q2 + col[c + 4] * P3 + col[c + 5] * Q3; }
-        var m3 = band <= 0 ? 0 : band >= 7 ? 3 * last : 3 * min(last, floor(band * N));
+        var m3 = band <= 0 ? 0 : band >= NL ? 3 * last : 3 * min(last, floor(band * N));
         px[o4] = lut[m3]; px[o4 + 1] = lut[m3 + 1]; px[o4 + 2] = lut[m3 + 2]; px[o4 + 3] = 255;
       }
     }

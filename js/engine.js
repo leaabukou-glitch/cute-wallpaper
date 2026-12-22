@@ -131,6 +131,7 @@
 
   C.DEFAULTS = {
     base: "pink", cols: null, seed: 1, res: "This screen", kinds: null, zones: [],
+    stripes: false, flag: "", flag_pastel: false,
     smooth: 0, wave_shade: 0, waves: 8, wave: 100, size: 100, big: 100, tiny: 100, huge: 0, faces: true,
     outline: "Like the theme", foil_on: "Everything", outline_fx: "None", tag_fx: "None", frame_under: false,
     pattern_sheen: "None", pattern_rgb: "#ff9ecf", frame_rgb: "#c9a6ff",
@@ -515,10 +516,20 @@
   C.tagLayout = tagLayout;
 
   // ================================================================== background: the gradient and the waves
+  // The gradient goes through all your colours (3, or more: a pride flag's); with stripes on, every wave is one of the
+  // colours in turn, like the flag's stripes
+  function gradAt(c, t) {
+    if (c.length === 3) return C.lerp3(c[0], c[1], c[2], t);
+    t = t < 0 ? 0.0 : t > 1 ? 1.0 : t;
+    var s = t * (c.length - 1), i = Math.min(c.length - 2, Math.floor(s));
+    return C.mix(c[i], c[i + 1], s - i);
+  }
+  C.gradAt = gradAt;
+  function midColour(cfg) { return cfg.colours[Math.floor(cfg.colours.length / 2)]; }
   function waveSetup(cfg, ph) {               // the rows of the gradient, and the colour rows of every wave (+ its light edge)
-    var c = cfg.colours, c1 = c[0], c2 = c[1], c3 = c[2], G = [], y, i;
-    for (y = 0; y < ph; y++) G.push(C.lerp3(c1, c2, c3, y / Math.max(1, ph - 1)));
-    var lum = (luma(c1) + luma(c2) + luma(c3)) / 3.0, foam = 0.16 + 0.40 * Math.max(0.0, Math.min(1.0, (lum - 60) / 110.0));
+    var c = cfg.colours, G = [], y, i;
+    for (y = 0; y < ph; y++) G.push(gradAt(c, y / Math.max(1, ph - 1)));
+    var lum = c.reduce(function (s, x) { return s + luma(x); }, 0) / c.length, foam = 0.16 + 0.40 * Math.max(0.0, Math.min(1.0, (lum - 60) / 110.0));
     var fc = cfg.foam, tabs = [new Uint8Array(256), new Uint8Array(256), new Uint8Array(256)];
     for (var ch = 0; ch < 3; ch++) for (var v = 0; v < 256; v++) tabs[ch][v] = fc ? trunc(v + (fc[ch] - v) * 0.8 + 0.5) : trunc(v + (255 - v) * foam + 0.5);
     var waves = [], n = cfg.waves, w = cfg.w, h = cfg.h;
@@ -526,7 +537,7 @@
       var r = new PyRandom(cfg.seed * 131 + i);
       var y0 = h * (0.04 + 0.96 * i / n), amp = r.uniform(14, 30) * h / 1080 * cfg.wave_size;
       var wl = r.uniform(300, 600) * w / 1920, phs = r.uniform(0, 6.3);
-      var flat = C.lerp3(c1, c2, c3, 0.04 + 0.96 * (i + 0.5) / n);
+      var flat = cfg.stripes ? c[Math.min(c.length - 1, Math.floor(i * c.length / n))] : gradAt(c, 0.04 + 0.96 * (i + 0.5) / n);
       var cols = [new Uint8Array(ph), new Uint8Array(ph), new Uint8Array(ph)];
       if (cfg.smooth > 0) {
         var tint = i % 2 ? WHITE : [50, 30, 70];
@@ -734,7 +745,7 @@
     if (name === "White") return [255, 255, 255];
     if (name === "Dark") return [50, 30, 80];
     if (cfg.paper === "School") return PAPER_BLUE;
-    var mid = cfg.colours[1];
+    var mid = midColour(cfg);
     return luma(mid) < 140 ? mix(mid, WHITE, 0.75) : mix(mid, [70, 40, 110], 0.65);
   }
   function drawPaper(pic, cfg) {
@@ -1016,7 +1027,7 @@
   function decoColour(cfg, name, kind) {
     if (name === "My colour") return hexRgb(cfg[kind + "_rgb"], [255, 158, 207]);   // (the colour picker)
     if (DECO_RGB[name]) return DECO_RGB[name];
-    var mid = cfg.colours[1];
+    var mid = midColour(cfg);
     if (kind === "pattern") return luma(mid) < 190 ? WHITE : mix(mid, [110, 60, 130], 0.4);
     var cands = cfg.acc.filter(function (c) { return Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) > 40; });
     if (!cands.length) cands = [[255, 150, 190]];
@@ -1812,7 +1823,7 @@
     names.forEach(function (n) { (C.BIG[n] || []).forEach(function (m) { bigs.push(m); }); });
     names.forEach(function (n) { (C.SMALL[n] || []).forEach(function (m) { smalls.push(m); }); });
     return {
-      w: wh[0], h: wh[1], seed: trunc(+S.seed), colours: cols, acc: acc, base: base, world: world, smooth: pc("smooth"), waves: trunc(+S.waves), wave_size: pc("wave"),
+      w: wh[0], h: wh[1], seed: trunc(+S.seed), colours: cols, acc: acc, base: base, world: world, smooth: pc("smooth"), waves: trunc(+S.waves), wave_size: pc("wave"), stripes: !!S.stripes,
       size: pc("size"), big: pc("big") * sceneStk(S), tiny: pc("tiny") * sceneStk(S), huge: pc("huge") || 0, faces: !!S.faces,
       glass: pc("glass"), holo: pc("holo"), shine: pc("shine"), chrome: pc("chrome"), glitter: pc("glitter"),
       scan: pc("scan"), split: pc("split"), glitch: pc("glitch"), grain: pc("grain"), vig: pc("vig"),

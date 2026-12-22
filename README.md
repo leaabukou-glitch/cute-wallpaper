@@ -26,6 +26,9 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   moons, butterflies, the theme's stickers or your own pictures in its corners), each with a sheen (holographic,
   glossy, glitter, pearl, rainbow, dichroic);
 - the pattern and the frame in any colour (a colour picker), and a sheen on the pattern too
+- pride flag colours (trans, rainbow pride, lesbian, gay, bi, pan, nonbinary, genderfluid, genderqueer, agender,
+  demigirl, demiboy, asexual, aromantic, aroace; real or pastel): the flag's colours become the gradient and its stripes
+  the waves (Stripes: every wave one of the colours). Any 3 to 8 gradient colours of your own (+ a colour / - a colour)
   in the live wallpaper the frame can lie under the glitter jar's water
 - writing-paper lines, patterns and frames, a name tag with a logo, a desk card with encouragements, a mood row and reminders;
   on a phone picture the tag and the card keep clear of the clock and the app dock, and the card steps out of the tag's way
@@ -53,8 +56,9 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   holographic water has soft swirls of rainbow flowing through it (like a soap bubble), the dichroic water big smooth
   bands of colour; both with twinkling glitter. The trinkets and sequins can float inside the water, so they take its
   colour, with a shine on them so they do not look too dark.
-  Layers in the water: seven rainbow layers (or shades of the water's colour) that lie level with the surface; a shake
-  swirls them into marbled ribbons, then they float back into stripes.
+  Layers in the water: seven rainbow layers (or shades of the water's colour, or a pride flag's stripes) that lie level
+  with the surface; a shake swirls them into marbled ribbons, then they float back into stripes. Glitter, sequins and
+  trinkets can be in a flag's colours too.
   Depth of field (Soft / Dreamy) keeps the stickers sharp, softens the glitter behind them and turns a few pieces at the
   front glass into big round lights, like a camera's bokeh.
   Trinkets in the water: ice cream, jelly, gummy bears, keychains, plush bears and bunnies, little game consoles,

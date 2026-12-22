@@ -556,7 +556,7 @@
     state = {};
     Object.keys(C.DEFAULTS).forEach(function (k) { if (k !== "surprise_style" && k !== "kinds") state[k] = S[k]; });
     state.base = base;
-    var cols = Array.isArray(S.cols) && S.cols.length === 3 ? S.cols : themeCols(base);
+    var cols = Array.isArray(S.cols) && S.cols.length >= 3 && S.cols.length <= 8 ? S.cols : themeCols(base);   // (3, or more: a flag's)
     state.cols = cols.map(function (c) { return [0, 1, 2].map(function (i) { return Math.max(0, Math.min(255, Math.round(+c[i]) || 0)); }); });
     state.seed = Math.max(1, parseInt(S.seed, 10) || 1);
     state.zones = (Array.isArray(S.zones) ? S.zones : []).filter(function (z) { return C.ZONES.some(function (q) { return q[0] === z; }); });
@@ -568,7 +568,7 @@
   // ------------------------------------------------------------------ the controls
   var PANELS = [
     ["colours", "Colours", [
-      { t: "themes" }, { t: "colours" },
+      { t: "themes" }, { t: "flags" }, { t: "colours" },
       { t: "slider", k: "smooth", l: "Gradient inside the waves", lo: 0, hi: 100, st: 5, u: "%" },
       { t: "slider", k: "wave_shade", l: "Light and shade in each wave", lo: 0, hi: 100, st: 5, u: "%" },
       { t: "note", l: "Gradient inside the waves blends the bands into one smooth gradient (a soft change). Light and shade makes every wave light at its top and deeper below, like a ribbon." },
@@ -746,6 +746,7 @@
       b.addEventListener("click", function () {
         state.base = name;
         state.cols = themeCols(name);
+        state.flag = ""; state.stripes = false;
         syncUI();
         changed(0);
       });
@@ -754,19 +755,54 @@
     });
     return el("div", {}, [el("h3", { text: "Theme" }), box]);
   }
-  function coloursBox() {
-    var row = el("div", { class: "cols" });
-    ["Top", "Middle", "Bottom"].forEach(function (name, i) {
-      var id = nid(), inp = el("input", { type: "color", id: id });
-      inp.addEventListener("input", function () { state.cols[i] = C.unhex(inp.value); syncUI(); changed(); });
-      binders.push(function () { inp.value = C.hexc(state.cols[i]); });
-      row.appendChild(el("div", { class: "colour" }, [inp, el("label", { for: id, text: name })]));
+  // pride flags: a flag's colours become the gradient, and with stripes on every wave is one of its stripes (the theme's
+  // sticker colours stay)
+  function useFlag(name) {
+    state.cols = C.flagColours(name, !!state.flag_pastel);
+    state.flag = name; state.stripes = true; state.waves = state.cols.length;
+    syncUI(); changed(0);
+  }
+  function flagsBox() {
+    var box = el("div", { class: "themes flags", role: "group", "aria-label": "Pride flag colours" });
+    C.PRIDE_FLAGS.forEach(function (f) {
+      var n = f[1].length, stops = f[1].map(function (hx, i) { return hx + " " + (100 * i / n).toFixed(2) + "% " + (100 * (i + 1) / n).toFixed(2) + "%"; });
+      var b = el("button", { type: "button", class: "theme", "aria-pressed": "false" }, [
+        el("span", { class: "sw", "aria-hidden": "true", style: "background:linear-gradient(180deg," + stops.join(",") + ")" }), el("span", { text: f[0] })]);
+      b.addEventListener("click", function () { useFlag(f[0]); });
+      binders.push(function () { b.setAttribute("aria-pressed", String(state.flag === f[0])); });
+      box.appendChild(b);
     });
+    var soft = check({ l: "Pastel (softer) flag colours" }, null, function (on) { state.flag_pastel = on; if (state.flag) useFlag(state.flag); else changed(); });
+    binders.push(function () { soft.querySelector("input").checked = !!state.flag_pastel; });
+    return el("div", {}, [el("h3", { text: "Pride flag colours" }), box, soft,
+      el("p", { class: "note", text: "A flag makes the waves its stripes, one wave a stripe (change How many waves for more). Your theme's sticker colours stay; the Theme colours button goes back." })]);
+  }
+  function coloursBox() {
+    var row = el("div", { class: "cols" }), pickers = el("div", { class: "cols" }), shownN = -1;
+    function name(i, n) { return i === 0 ? "Top" : i === n - 1 ? "Bottom" : n === 3 ? "Middle" : String(i + 1); }
+    binders.push(function () {
+      var n = state.cols.length;
+      if (n !== shownN) {                    // (a flag can have more colours: a picker for each)
+        shownN = n;
+        pickers.innerHTML = "";
+        state.cols.forEach(function (c, i) {
+          var id = nid(), inp = el("input", { type: "color", id: id });
+          inp.addEventListener("input", function () { state.cols[i] = C.unhex(inp.value); state.flag = ""; syncUI(); changed(); });
+          pickers.appendChild(el("div", { class: "colour" }, [inp, el("label", { for: id, text: name(i, n) })]));
+        });
+      }
+      Array.prototype.forEach.call(pickers.querySelectorAll("input"), function (inp, i) { inp.value = C.hexc(state.cols[i]); });
+    });
+    var more = el("button", { type: "button", class: "btn small ghost", text: "+ a colour" }), fewer = el("button", { type: "button", class: "btn small ghost", text: "- a colour" });
+    more.addEventListener("click", function () { state.cols.push(state.cols[state.cols.length - 1].slice()); state.flag = ""; syncUI(); changed(0); });
+    fewer.addEventListener("click", function () { state.cols.pop(); state.flag = ""; syncUI(); changed(0); });
+    binders.push(function () { more.disabled = state.cols.length >= 8; fewer.disabled = state.cols.length <= 3; });
     var reset = el("button", { type: "button", class: "btn small", text: "Theme colours" });
-    reset.addEventListener("click", function () { state.cols = themeCols(state.base); syncUI(); changed(0); });
-    binders.push(function () { reset.disabled = !isCustom(); });
-    row.appendChild(reset);
-    return el("div", {}, [el("h3", { text: "Your 3 gradient colours" }), row]);
+    reset.addEventListener("click", function () { state.cols = themeCols(state.base); state.flag = ""; state.stripes = false; syncUI(); changed(0); });
+    binders.push(function () { reset.disabled = !isCustom() && !state.stripes; });
+    row.appendChild(more); row.appendChild(fewer); row.appendChild(reset);
+    return el("div", {}, [el("h3", { text: "Your gradient colours" }), pickers, row,
+      check({ k: "stripes", l: "Stripes: every wave one of the colours, like a flag" })]);
   }
   function kindsBox() {
     var box = el("div", { class: "kinds" }), wrap = el("div", {}, [el("h3", { text: "What to draw" }), box]), shown = null;
@@ -1071,7 +1107,7 @@
               return el("div", { class: "row" }, [b]);
             })()
           : it.t === "themes" ? themesBox() : it.t === "colours" ? coloursBox() : it.t === "kinds" ? kindsBox() : it.t === "logo" ? logoBox()
-          : it.t === "mine" ? mineBox() : it.t === "zones" ? zonesBox() : it.t === "favs" ? favsBox() : it.t === "share" ? shareBox()
+          : it.t === "flags" ? flagsBox() : it.t === "mine" ? mineBox() : it.t === "zones" ? zonesBox() : it.t === "favs" ? favsBox() : it.t === "share" ? shareBox()
           : it.t === "live" ? liveBox() : it.t === "window" ? windowBox(it.n) : it.t === "colour" ? colourPick(it) : it.t === "photo" ? photoBox() : null;
         if (node) panel.appendChild(node);
       });
@@ -1335,7 +1371,9 @@
     style.value = store.get("cw_style", "Calm");
     if (style.value !== store.get("cw_style", "Calm")) style.value = "Calm";
     style.addEventListener("change", function () { store.set("cw_style", style.value); say(STYLE_HINTS[style.value] + " - click Surprise me! to try it"); });
-    $("#b-surprise").addEventListener("click", function () { apply(C.randomSettings(Object.assign(snapshot(), { surprise_style: style.value }))); });
+    $("#b-surprise").addEventListener("click", function () {   // (new colours: a flag's stripes are off again)
+      apply(Object.assign(C.randomSettings(Object.assign(snapshot(), { surprise_style: style.value })), { stripes: false, flag: "" }));
+    });
     $("#b-shuffle").addEventListener("click", function () { state.seed = C.random.randrange(1, 10000); syncUI(); changed(0); });
     $("#b-download").addEventListener("click", downloadPicture);
     if (C.inApp) {
