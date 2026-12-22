@@ -1,8 +1,10 @@
 /* Cute Wallpaper - cutting a sticker out of a photo.
-   A photo of a real sticker (or keychain, flag...) lying on a table or a blanket: the background is learnt from the
-   photo's edges, everything that looks different is the sticker, and the piece nearest the middle is kept (with its
-   holes filled). No AI: it works best on a plain background in a different colour from the sticker.
-   CW.cutSticker(source, opts) -> { canvas, w, h }   (source: a canvas or an image; opts below) */
+   A photo of a real sticker lying on a table or a blanket: the background is learnt from the photo's edges, everything
+   that looks different is the sticker, and the piece nearest the middle is kept (with its holes filled). No AI: it
+   works best on a plain background in a different colour from the sticker. Or cut by a shape, or by a line drawn
+   round it with a finger (stickers on a sheet of the same colour).
+   CW.cutSticker(source, opts) -> { canvas, w, h }   (source: a canvas or an image; opts below)
+   CW.fixColours(canvas, { balance, cartoon }) -> canvas   (the colours as in white daylight, and a drawn look) */
 (function (C) {
   "use strict";
   var LIN = new Float32Array(256);
@@ -129,7 +131,8 @@
 
   // opts: tol (0.5..2, how different from the background a colour must be: higher keeps less), box [x0, y0, x1, y1]
   // (0..1, only this part of the photo), at [x, y] (0..1 inside the box: the sticker tapped), max (the longest side
-  // made, default 800), white (a white sticker edge this wide, 0..1 of the longest side), work (the size it thinks at)
+  // made, default 800), white (a white sticker edge this wide, 0..1 of the longest side), work (the size it thinks at),
+  // shape ("circle" / "rounded": the box in that shape), lasso ([[x, y], ...] 0..1 inside the box: a line drawn round it)
   C.cutSticker = function (src, opts) {
     opts = opts || {};
     var SW = src.naturalWidth || src.width, SH = src.naturalHeight || src.height, bx = opts.box || [0, 0, 1, 1];
@@ -139,6 +142,30 @@
     wg.imageSmoothingQuality = "high";
     wg.drawImage(src, cx0, cy0, cw, ch, 0, 0, W, H);
     var px = wg.getImageData(0, 0, W, H).data, L = new Float32Array(3 * W * H), i, m, r = Math.max(1, Math.round(Math.max(W, H) / 400));
+    if (opts.stretch !== false) {             // (each colour channel stretched to its brightest: under an orange lamp the blue is
+      var hs = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)], hi = [];   // weak, and the sticker hard to tell from the table)
+      for (i = 0; i < W * H; i++) { hs[0][px[4 * i]]++; hs[1][px[4 * i + 1]]++; hs[2][px[4 * i + 2]]++; }
+      hs.forEach(function (h, ch) { for (var b = 255, s2 = 0; b > 0; b--) { s2 += h[b]; if (s2 >= W * H * 0.005) break; } hi[ch] = Math.max(40, b); });
+      var hmx = Math.max(hi[0], hi[1], hi[2]), hmn = Math.min(hi[0], hi[1], hi[2]);
+      if (hmx > 1.2 * hmn || hmx < 170) {     // (only with a colour cast or in the dark: a good photo stays as it is)
+        for (i = 0; i < W * H; i++) for (var c3 = 0; c3 < 3; c3++) px[4 * i + c3] = Math.min(255, Math.round(px[4 * i + c3] * 255 / hi[c3]));
+      }
+    }
+    if (opts.lasso && opts.lasso.length > 2) {   // cut along a line drawn round it (smoothed a little: a finger wobbles)
+      var lc = canvas(W, H), lg = lc.getContext("2d"), P = opts.lasso, np = P.length, sm = [];
+      for (var j = 0; j < np; j++) {
+        var sx = 0, sy = 0;
+        for (var t = -2; t <= 2; t++) { var pt = P[(j + t + np) % np]; sx += pt[0]; sy += pt[1]; }
+        sm.push([sx / 5 * W, sy / 5 * H]);
+      }
+      lg.beginPath();
+      sm.forEach(function (pt, k) { if (k) lg.lineTo(pt[0], pt[1]); else lg.moveTo(pt[0], pt[1]); });
+      lg.closePath(); lg.fillStyle = "#000"; lg.fill();
+      var ld = lg.getImageData(0, 0, W, H).data;
+      m = new Uint8Array(W * H);
+      for (i = 0; i < W * H; i++) m[i] = ld[4 * i + 3] > 127 ? 1 : 0;
+      return finish(m, 0);
+    }
     if (opts.shape) {                         // cut by a shape instead (stickers on a sheet the same colour): the box as a circle
       m = new Uint8Array(W * H);              // (an oval) or a rounded square
       var rr = opts.shape === "circle" ? 0 : 0.14 * Math.min(W, H);
@@ -217,5 +244,79 @@
     og.putImageData(od, 0, 0);
     return { canvas: oc, w: OW, h: OH, threshold: T };
    }
+  };
+
+  // ------------------------------------------------------------------ the colours, as in white daylight
+  // balance (0..1): the brightest bits of the sticker (its white edge, white paper) become white, each colour channel
+  // on its own - so an orange lamp or a dim room no longer tints it (bits that are blown out white do not count).
+  // cartoon (0..1): the colours smoothed between the edges (flat, like a drawing), the darkest bits black and the
+  // colours a little brighter and stronger.
+  function toS(v) { v = v <= 0 ? 0 : v >= 1 ? 1 : v; return 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055); }
+  C.fixColours = function (cv, o) {
+    var bal = Math.max(0, Math.min(1, o.balance || 0)), car = Math.max(0, Math.min(1, o.cartoon || 0));
+    var W = cv.width, H = cv.height, n = W * H, p = cv.getContext("2d").getImageData(0, 0, W, H).data, i, c, k;
+    var out = canvas(W, H), og = out.getContext("2d"), od = og.createImageData(W, H), q = od.data;
+    var lin = new Float32Array(3 * n), gain = [1, 1, 1];
+    for (i = 0; i < n; i++) for (c = 0; c < 3; c++) lin[3 * i + c] = LIN[p[4 * i + c]];
+    if (bal > 0) {
+      var hist = [new Uint32Array(1024), new Uint32Array(1024), new Uint32Array(1024)], cnt = 0;
+      for (i = 0; i < n; i++) {
+        if (p[4 * i + 3] < 200 || p[4 * i] > 250 || p[4 * i + 1] > 250 || p[4 * i + 2] > 250) continue;
+        for (c = 0; c < 3; c++) hist[c][Math.min(1023, Math.floor(lin[3 * i + c] * 1023))]++;
+        cnt++;
+      }
+      if (cnt > 50) {
+        var top = hist.map(function (h) {    // (each channel's brightest 1.5 %)
+          for (var b = 1023, s2 = 0; b >= 0; b--) { s2 += h[b]; if (s2 >= cnt * 0.015) return Math.max(0.02, (b + 0.5) / 1023); }
+          return 1;
+        });
+        var mx = Math.max(top[0], top[1], top[2]), lift = Math.min(2.2, Math.max(1, 0.86 / mx));   // (and a dim photo brighter)
+        gain = top.map(function (tv) { return Math.pow(Math.min(2.6, Math.max(0.5, mx / tv)) * lift, bal); });
+      }
+    }
+    for (i = 0; i < n; i++) for (c = 0; c < 3; c++) lin[3 * i + c] *= gain[c];
+    var S = new Float32Array(3 * n);
+    for (i = 0; i < 3 * n; i++) S[i] = toS(lin[i]);
+    if (car > 0) {                            // smoothed between the edges (two rounds of a bilateral filter), then brighter colours
+      var sr = 10 + 22 * car, inv = -1 / (2 * sr * sr), T2 = new Float32Array(3 * n), x, y, dx, dy;
+      for (var pass = 0; pass < 2; pass++) {
+        for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+          i = y * W + x;
+          if (p[4 * i + 3] === 0) { T2[3 * i] = S[3 * i]; T2[3 * i + 1] = S[3 * i + 1]; T2[3 * i + 2] = S[3 * i + 2]; continue; }
+          var r0 = S[3 * i], g0 = S[3 * i + 1], b0 = S[3 * i + 2], wr = 0, ar = 0, ag = 0, ab = 0;
+          for (dy = -2; dy <= 2; dy++) {
+            var yy = y + dy; if (yy < 0 || yy >= H) continue;
+            for (dx = -2; dx <= 2; dx++) {
+              var xx = x + dx; if (xx < 0 || xx >= W) continue;
+              var jj = yy * W + xx; if (p[4 * jj + 3] < 128) continue;
+              var e1 = S[3 * jj] - r0, e2 = S[3 * jj + 1] - g0, e3 = S[3 * jj + 2] - b0;
+              var wgt = Math.exp((e1 * e1 + e2 * e2 + e3 * e3) * inv - (dx * dx + dy * dy) / 4.5);
+              wr += wgt; ar += wgt * S[3 * jj]; ag += wgt * S[3 * jj + 1]; ab += wgt * S[3 * jj + 2];
+            }
+          }
+          T2[3 * i] = wr ? ar / wr : r0; T2[3 * i + 1] = wr ? ag / wr : g0; T2[3 * i + 2] = wr ? ab / wr : b0;
+        }
+        var sw = S; S = T2; T2 = sw;
+      }
+      var hy = new Uint32Array(256), cy = 0, lo = 0;   // (the darkest 1 % of the sticker becomes black)
+      for (i = 0; i < n; i++) if (p[4 * i + 3] >= 200) { hy[Math.max(0, Math.min(255, Math.round(0.299 * S[3 * i] + 0.587 * S[3 * i + 1] + 0.114 * S[3 * i + 2])))]++; cy++; }
+      for (var s3 = 0; lo < 255 && s3 + hy[lo] < cy * 0.01; lo++) s3 += hy[lo];
+      lo = Math.min(90, lo) * car;
+      var sat = 1 + 0.35 * car, ct = 0.18 * car;
+      for (i = 0; i < n; i++) {
+        for (c = 0; c < 3; c++) {
+          var v = Math.max(0, (S[3 * i + c] - lo) * 255 / (255 - lo)) / 255;
+          S[3 * i + c] = 255 * (v + ct * (v - 0.5) * (1 - Math.abs(2 * v - 1)));   // (a soft S curve: a little more contrast)
+        }
+        var yl = 0.299 * S[3 * i] + 0.587 * S[3 * i + 1] + 0.114 * S[3 * i + 2];
+        for (c = 0; c < 3; c++) S[3 * i + c] = yl + (S[3 * i + c] - yl) * sat;
+      }
+    }
+    for (i = 0; i < n; i++) {
+      for (c = 0; c < 3; c++) { k = S[3 * i + c]; q[4 * i + c] = k < 0 ? 0 : k > 255 ? 255 : Math.round(k); }
+      q[4 * i + 3] = p[4 * i + 3];
+    }
+    og.putImageData(od, 0, 0);
+    return out;
   };
 })(window.CW = window.CW || {});

@@ -185,3 +185,15 @@ html.live-only, html.live-only body { height: 100%; margin: 0; overflow: hidden;
   .panel { padding: .3rem .75rem .9rem; }
   .btn { padding: .5rem .85rem; }
 }
+
+/* ---- make a sticker from a photo */
+body.sm-open { overflow: hidden; }
+.sm { position: fixed; inset: 0; z-index: 50; overflow: auto; padding: .8rem .5rem 2rem; background: rgba(60, 26, 50, .5); }
+.sm-card { max-width: 760px; margin: 0 auto; padding: .6rem 1rem 1rem; border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); }
+.sm-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.sm-modes { display: flex; flex-wrap: wrap; gap: .4rem; }
+.sm-modes .btn[aria-pressed="true"] { background: var(--pink-d); border-color: transparent; color: #fff; }
+.sm-photo { display: block; width: 100%; height: auto; margin: .3rem 0; border-radius: 12px; touch-action: none; cursor: crosshair; }
+.sm-result { display: block; max-width: 100%; max-height: 46vh; margin: .2rem auto; border-radius: 12px;
+  background: repeating-conic-gradient(#f6e3ee 0 25%, #ffffff 0 50%) 0 0 / 22px 22px; }
+.sm-info { min-height: 1.3em; text-align: center; }

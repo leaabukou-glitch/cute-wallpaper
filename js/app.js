@@ -181,22 +181,23 @@
       }, function () { return null; });
     })).then(function () { shareImages(Object.keys(C.IMAGES)); });
   }
-  function addImageFile(file) {             // a picture file -> at most 512 pixels (like the desktop app), kept under a new id
+  function addImageURL(url, name) {          // a picture -> at most 512 pixels (like the desktop app), kept under a new id
+    return decodeToRGBA(url).then(function (im) {
+      var small = C.shrinkImage(im.w, im.h, im.px, 512), id = "img" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+      small.name = name;
+      C.IMAGES[id] = small;
+      return keepImage(id, small).then(function (kept) {
+        if (!kept) kept = store.set("cw_img:" + id, { name: small.name, url: toDataURL(small) });   // (no big storage: the small one)
+        if (kept) store.set(IMG_INDEX, imageIds().concat([id]));
+        shareImages([id]);
+        return { id: id, kept: kept };
+      });
+    });
+  }
+  function addImageFile(file) {
     return new Promise(function (resolve, reject) {
       var rd = new FileReader();
-      rd.onload = function () {
-        decodeToRGBA(rd.result).then(function (im) {
-          var small = C.shrinkImage(im.w, im.h, im.px, 512), id = "img" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
-          small.name = file.name.replace(/\.[^.]+$/, "");
-          C.IMAGES[id] = small;
-          keepImage(id, small).then(function (kept) {
-            if (!kept) kept = store.set("cw_img:" + id, { name: small.name, url: toDataURL(small) });   // (no big storage: the small one)
-            if (kept) store.set(IMG_INDEX, imageIds().concat([id]));
-            shareImages([id]);
-            resolve({ id: id, kept: kept });
-          });
-        }, reject);
-      };
+      rd.onload = function () { addImageURL(rd.result, file.name.replace(/\.[^.]+$/, "")).then(resolve, reject); };
       rd.onerror = function () { reject(new Error("could not read the file")); };
       rd.readAsDataURL(file);
     });
@@ -679,7 +680,7 @@
       { t: "slider", k: "frame_orn_size", l: "Fancy frame: ornament size", lo: 50, hi: 250, st: 10, u: "%" },
       { t: "button", l: "Shuffle the ornaments", fn: function () { state.frame_orn_seed = 1 + Math.floor(Math.random() * 99999); } }]],
     ["mine", "Mine", [
-      { t: "note", l: "Your own pictures become stickers. A picture with a see-through background (PNG) is cut out along its outline." },
+      { t: "note", l: "Your own pictures become stickers. A picture with a see-through background (PNG) is cut out along its outline. Make a sticker from a photo cuts a real sticker out of your photo of it (best on a plain table or blanket)." },
       { t: "mine" },
       { t: "slider", k: "mine_share", l: "How many of the big stickers are yours", lo: 0, hi: 100, st: 5, u: "%" },
       { t: "check", k: "mine_tiny", l: "Use them for the tiny stickers too" },
@@ -839,8 +840,19 @@
   function mineBox() {
     var list = el("ul", { class: "mine-list" }), file = el("input", { type: "file", accept: "image/*", multiple: true, class: "hidden-file", id: "mine-file" });
     var add = el("button", { type: "button", class: "btn small", text: "Add pictures..." }), clear = el("button", { type: "button", class: "btn small ghost", text: "Remove all" });
+    var make = el("button", { type: "button", class: "btn small", text: "Make a sticker from a photo..." }), photo = el("input", { type: "file", accept: "image/*", class: "hidden-file", id: "maker-file" });
     function ids() { return (state.mine || "").split("|").filter(function (x) { return x; }); }
     add.addEventListener("click", function () { file.click(); });
+    make.addEventListener("click", function () { photo.click(); });
+    photo.addEventListener("change", function () {
+      var f = photo.files[0];
+      photo.value = "";
+      if (f) stickerMaker(f, function (r) {
+        state.mine = ids().concat([r.id]).join("|");
+        syncUI(); changed(0);
+        if (!r.kept) say("your sticker works now, but this browser had no room to keep it for next time");
+      });
+    });
     clear.addEventListener("click", function () { state.mine = ""; syncUI(); changed(0); tidyImages(); });
     file.addEventListener("change", function () {
       var files = Array.prototype.slice.call(file.files), full = false;
@@ -872,7 +884,201 @@
       if (!ids().length) list.appendChild(el("li", { class: "muted", text: "No pictures yet." }));
       clear.disabled = !ids().length;
     });
-    return el("div", {}, [list, el("div", { class: "row gap" }, [add, clear, file])]);
+    return el("div", {}, [list, el("div", { class: "row gap wrap" }, [add, make, clear, file, photo])]);
+  }
+  // ------------------------------------------------------------------ make a sticker from a photo of a real one
+  // The photo is cut out here (js/cutout.js): by itself (the table is learnt from the photo's edges), as a circle or a
+  // rounded square, or along a line drawn round it with a finger (stickers on a sheet of the same colour). Its colours
+  // are put right (an orange lamp, a dim room), with a cartoon look and a white edge if wanted. The sticker joins your
+  // pictures; the photo itself is not kept. One photo can give many stickers (a sticker sheet): cut, add, cut the next.
+  var MAKER_MODES = [["auto", "By itself"], ["circle", "Circle"], ["rounded", "Rounded square"], ["draw", "Draw around it"]];
+  var MAKER_HINTS = {
+    auto: "Tap your sticker if a different one is picked. Drag a box round it to look only there.",
+    circle: "Drag a box round the round sticker.",
+    rounded: "Drag a box round the sticker.",
+    draw: "Draw round the sticker with your finger, close to its edge."
+  };
+  function canvasOf(w, h) { var c = el("canvas"); c.width = w; c.height = h; return c; }
+  function whiteEdge(cv, r) {                 // a white sticker edge r pixels wide round a cut-out
+    if (r < 1) return cv;
+    var sil = canvasOf(cv.width, cv.height), sg = sil.getContext("2d"), out = canvasOf(cv.width + 2 * r, cv.height + 2 * r), g = out.getContext("2d"), k, a;
+    sg.drawImage(cv, 0, 0);
+    sg.globalCompositeOperation = "source-in"; sg.fillStyle = "#fff"; sg.fillRect(0, 0, cv.width, cv.height);
+    for (k = 0; k < 48; k++) { a = k / 48 * 2 * Math.PI; g.drawImage(sil, r + r * Math.cos(a), r + r * Math.sin(a)); }
+    for (k = 0; k < 24; k++) { a = (k + 0.5) / 24 * 2 * Math.PI; g.drawImage(sil, r + 0.6 * r * Math.cos(a), r + 0.6 * r * Math.sin(a)); }
+    g.drawImage(cv, r, r);
+    return out;
+  }
+  function stickerMaker(file, onAdd) {
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function () { URL.revokeObjectURL(url); open(); };
+    img.onerror = function () { URL.revokeObjectURL(url); say("this file is not a picture the browser can read"); };
+    img.src = url;
+    function open() {
+      var k = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));   // (a sticker sheet: each sticker is small in it)
+      var photo = canvasOf(Math.max(8, Math.round(img.naturalWidth * k)), Math.max(8, Math.round(img.naturalHeight * k)));
+      photo.getContext("2d").drawImage(img, 0, 0, photo.width, photo.height);
+      var vk = Math.min(1, 900 / Math.max(photo.width, photo.height)), view = canvasOf(Math.round(photo.width * vk), Math.round(photo.height * vk));
+      view.className = "sm-photo";
+      var vg = view.getContext("2d"), res = el("canvas", { class: "sm-result", "aria-label": "Your sticker" });
+      var st = { mode: "auto", box: null, at: null, lasso: null, cut: 50, edge: 0, fix: 100, cartoon: 40 };
+      var cutRes = null, final = null, timer = 0, hint = el("p", { class: "note" }), info = el("p", { class: "note sm-info", "aria-live": "polite" });
+      var nameIn = el("input", { type: "text", maxlength: 40, autocomplete: "off", spellcheck: "false", id: nid() });
+      var base = file.name.replace(/\.[^.]+$/, ""), made = 0;
+      if (!base || /^(PXL|IMG|DSC|PANO|Screenshot|image|photo)|\d{5,}|^\d+$/i.test(base)) base = "My sticker";   // (not a camera's file name)
+      nameIn.value = base;
+      function drawView(live) {               // the photo with the box, the line or the tapped point on it
+        var W = view.width, H = view.height;
+        vg.drawImage(photo, 0, 0, W, H);
+        vg.lineWidth = Math.max(2, W / 200);
+        var b = live && live.box || st.box, P = live && live.lasso || (st.mode === "draw" ? st.lasso : null);
+        if (b && st.mode !== "draw") {
+          vg.fillStyle = "rgba(40, 10, 30, .35)";
+          vg.fillRect(0, 0, W, b[1] * H); vg.fillRect(0, b[3] * H, W, H - b[3] * H);
+          vg.fillRect(0, b[1] * H, b[0] * W, (b[3] - b[1]) * H); vg.fillRect(b[2] * W, b[1] * H, W - b[2] * W, (b[3] - b[1]) * H);
+          vg.setLineDash([10, 7]); vg.strokeStyle = "#fff";
+          vg.beginPath();
+          if (st.mode === "circle") vg.ellipse((b[0] + b[2]) / 2 * W, (b[1] + b[3]) / 2 * H, (b[2] - b[0]) / 2 * W, (b[3] - b[1]) / 2 * H, 0, 0, 2 * Math.PI);
+          else vg.rect(b[0] * W, b[1] * H, (b[2] - b[0]) * W, (b[3] - b[1]) * H);
+          vg.stroke(); vg.setLineDash([]);
+        }
+        if (P && P.length > 1) {
+          vg.strokeStyle = "#ff5fa2"; vg.lineWidth = Math.max(3, W / 130); vg.lineJoin = vg.lineCap = "round";
+          vg.beginPath();
+          P.forEach(function (q, i) { if (i) vg.lineTo(q[0] * W, q[1] * H); else vg.moveTo(q[0] * W, q[1] * H); });
+          if (!live) vg.closePath();
+          vg.stroke();
+        }
+        if (st.mode === "auto" && st.at) {
+          var bb = st.box || [0, 0, 1, 1], x = (bb[0] + st.at[0] * (bb[2] - bb[0])) * W, y = (bb[1] + st.at[1] * (bb[3] - bb[1])) * H, r = Math.max(6, W / 70);
+          vg.fillStyle = "#ff5fa2"; vg.strokeStyle = "#fff"; vg.lineWidth = Math.max(2, W / 300);
+          vg.beginPath(); vg.arc(x, y, r, 0, 2 * Math.PI); vg.fill(); vg.stroke();
+        }
+      }
+      function showResult() {                 // the colours, the edge, and the sticker on a checked background
+        if (!cutRes) { final = null; res.width = res.height = 1; add.disabled = true; return; }
+        var fixed = C.fixColours(cutRes.canvas, { balance: st.fix / 100, cartoon: st.cartoon / 100 });
+        final = whiteEdge(fixed, Math.round(st.edge / 100 * 0.05 * Math.max(fixed.width, fixed.height)));
+        res.width = final.width; res.height = final.height;
+        res.getContext("2d").drawImage(final, 0, 0);
+        add.disabled = false;
+      }
+      function recut(colourOnly) {
+        clearTimeout(timer);
+        info.textContent = "working...";
+        timer = setTimeout(function () {
+          if (!colourOnly || !cutRes) {
+            var o = { work: 700, max: 600, tol: st.cut <= 50 ? 0.35 + 0.65 * st.cut / 50 : 1 + (st.cut - 50) / 50 };
+            cutRes = null;
+            if (st.mode === "draw") {         // (only the part round the line, so it is made from all the photo's pixels there)
+              if (st.lasso) {
+                var xs = st.lasso.map(function (q) { return q[0]; }), ys = st.lasso.map(function (q) { return q[1]; });
+                var b = [Math.max(0, Math.min.apply(null, xs) - 0.02), Math.max(0, Math.min.apply(null, ys) - 0.02), Math.min(1, Math.max.apply(null, xs) + 0.02), Math.min(1, Math.max.apply(null, ys) + 0.02)];
+                o.box = b;
+                o.lasso = st.lasso.map(function (q) { return [(q[0] - b[0]) / (b[2] - b[0]), (q[1] - b[1]) / (b[3] - b[1])]; });
+                cutRes = C.cutSticker(photo, o);
+              }
+            }
+            else if (st.mode !== "auto") { o.shape = st.mode; o.box = st.box || [0, 0, 1, 1]; cutRes = C.cutSticker(photo, o); }
+            else { if (st.box) o.box = st.box; if (st.at) o.at = st.at; cutRes = C.cutSticker(photo, o); }
+          }
+          showResult();
+          info.textContent = cutRes ? "" : st.mode === "draw" ? "Draw round your sticker on the photo." : "Nothing found here - try another way, or drag a box round it.";
+        }, 150);
+      }
+      // touching the photo: a tap picks the sticker, a drag makes a box (or draws the line)
+      var down = null;
+      function frac(e) { var r = view.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; }
+      view.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        try { view.setPointerCapture(e.pointerId); } catch (err) { /* (not needed everywhere) */ }
+        down = { p: frac(e), x: e.clientX, y: e.clientY, drag: false, pts: [frac(e)] };
+      });
+      view.addEventListener("pointermove", function (e) {
+        if (!down) return;
+        if (!down.drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.drag = true;
+        if (!down.drag) return;
+        var q = frac(e);
+        if (st.mode === "draw") { down.pts.push(q); drawView({ lasso: down.pts }); }
+        else drawView({ box: [Math.min(down.p[0], q[0]), Math.min(down.p[1], q[1]), Math.max(down.p[0], q[0]), Math.max(down.p[1], q[1])] });
+      });
+      function up(e) {
+        if (!down) return;
+        var d = down, q = frac(e);
+        down = null;
+        if (d.drag && st.mode === "draw") {
+          if (d.pts.length > 5) st.lasso = d.pts;
+        } else if (d.drag) {
+          var b = [Math.min(d.p[0], q[0]), Math.min(d.p[1], q[1]), Math.max(d.p[0], q[0]), Math.max(d.p[1], q[1])];
+          if (b[2] - b[0] > 0.03 && b[3] - b[1] > 0.03) { st.box = b; st.at = null; }
+        } else if (st.mode === "auto") {      // a tap: this sticker (in the box, or the whole photo again if outside it)
+          var bb = st.box;
+          if (bb && (q[0] < bb[0] || q[0] > bb[2] || q[1] < bb[1] || q[1] > bb[3])) { st.box = null; bb = null; }
+          bb = bb || [0, 0, 1, 1];
+          st.at = [(q[0] - bb[0]) / (bb[2] - bb[0]), (q[1] - bb[1]) / (bb[3] - bb[1])];
+        } else return drawView();
+        drawView(); recut();
+      }
+      view.addEventListener("pointerup", up);
+      view.addEventListener("pointercancel", function () { down = null; drawView(); });
+      // the controls
+      var modes = el("div", { class: "sm-modes", role: "group", "aria-label": "How to cut it out" });
+      MAKER_MODES.forEach(function (m) {
+        var b = el("button", { type: "button", class: "btn small", "aria-pressed": "false", text: m[1] });
+        b.addEventListener("click", function () { st.mode = m[0]; syncModes(); drawView(); recut(); });
+        modes.appendChild(b);
+      });
+      function syncModes() {
+        Array.prototype.forEach.call(modes.children, function (b, i) { b.setAttribute("aria-pressed", String(MAKER_MODES[i][0] === st.mode)); });
+        hint.textContent = MAKER_HINTS[st.mode];
+        cutSl.hidden = st.mode !== "auto";
+      }
+      function mslider(label, key, lo, hi, step, colourOnly) {
+        var id = nid(), out = el("output", { for: id }), inp = el("input", { type: "range", id: id, min: lo, max: hi, step: step });
+        inp.value = st[key]; out.textContent = st[key] + "%"; fillRange(inp);
+        inp.addEventListener("input", function () { st[key] = +inp.value; out.textContent = inp.value + "%"; fillRange(inp); recut(colourOnly); });
+        return el("div", { class: "field slider" }, [el("div", { class: "row" }, [el("label", { for: id, text: label }), out]), inp]);
+      }
+      var cutSl = mslider("How much to cut away", "cut", 0, 100, 5, false);
+      var whole = el("button", { type: "button", class: "btn tiny ghost", text: "Start again" });
+      whole.addEventListener("click", function () { st.box = null; st.at = null; st.lasso = null; drawView(); recut(); });
+      var add = el("button", { type: "button", class: "btn primary", text: "Add to my pictures" });
+      var done = el("button", { type: "button", class: "btn", text: "Done" }), x = el("button", { type: "button", class: "btn tiny ghost", text: "Close", "aria-label": "Close the sticker maker" });
+      var wrap = el("div", { class: "sm", role: "dialog", "aria-modal": "true", "aria-label": "Make a sticker from a photo" }, [
+        el("div", { class: "sm-card" }, [
+          el("div", { class: "sm-head" }, [el("h3", { text: "Make a sticker from a photo" }), x]),
+          modes, hint, view, el("div", { class: "row gap wrap" }, [whole]),
+          el("h3", { text: "Your sticker" }), res, info,
+          cutSl,
+          mslider("White sticker edge", "edge", 0, 100, 5, true),
+          mslider("Fix the colours (an orange lamp, a dim room)", "fix", 0, 100, 5, true),
+          mslider("Cartoon look", "cartoon", 0, 100, 5, true),
+          el("div", { class: "field" }, [el("label", { for: nameIn.id, text: "Name" }), nameIn]),
+          el("div", { class: "row gap wrap" }, [add, done])])]);
+      add.addEventListener("click", function () {
+        if (!final) return;
+        add.disabled = true;
+        info.textContent = "adding...";
+        addImageURL(final.toDataURL("image/png"), nameIn.value.trim() || base).then(function (r) {
+          made++;
+          onAdd(r);
+          info.textContent = "Added to your pictures! Cut another one from this photo, or tap Done.";
+          st.box = null; st.at = null; st.lasso = null;
+          nameIn.value = base + " " + (made + 1);
+          drawView();
+          add.disabled = false;
+        }, function (e) { info.textContent = "could not add it: " + e.message; add.disabled = false; });
+      });
+      function close() { document.removeEventListener("keydown", onKey); wrap.remove(); document.body.classList.remove("sm-open"); }
+      function onKey(e) { if (e.key === "Escape") close(); }
+      done.addEventListener("click", close);
+      x.addEventListener("click", close);
+      document.addEventListener("keydown", onKey);
+      document.body.appendChild(wrap);
+      document.body.classList.add("sm-open");
+      syncModes(); drawView(); recut();
+      x.focus();
+    }
   }
   function zonesBox() {
     var box = el("div", { class: "kinds" });
