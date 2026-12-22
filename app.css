@@ -150,6 +150,9 @@ input[type="range"]:focus-visible::-moz-range-thumb { outline: 3px solid var(--f
 .mine-list li, .fav-list li { display: flex; align-items: center; gap: .5rem; padding: .3rem .4rem; border-radius: 12px; background: var(--btn); }
 .mine-list li span, .fav-list li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .mine-list li.muted, .fav-list li.muted { background: transparent; font-weight: 600; }
+.mine-list li { flex-wrap: wrap; }
+.mine-list li > span { flex: 1 1 9rem; }
+.mine-list li .acts { display: flex; flex-wrap: wrap; gap: .3rem; margin-left: auto; }
 .thumb { width: 40px; height: 40px; object-fit: contain; border-radius: 8px; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 12px 12px; }
 .filepick { flex-direction: row; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .jarbox { margin: .2rem 0 .6rem; padding: .1rem .9rem .5rem; border-radius: 14px; background: var(--btn); }

@@ -156,14 +156,48 @@
   // small one (localStorage, about 5 MB in all), where the pictures themselves were kept until 2026-12-22: those move over
   // by themselves the next time they are loaded.
   function imgKey(id) { return "img:" + id; }
-  function keepImage(id, im) {               // -> true if it is kept
+  function imCanvas(im) {                    // a picture ({w, h, px}) on a canvas
     var cv = el("canvas");
     cv.width = im.w; cv.height = im.h;
     cv.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(im.px.buffer.slice(0)), im.w, im.h), 0, 0);
-    return new Promise(function (ok) { cv.toBlob(ok, "image/png"); }).then(function (blob) {
-      if (!blob) throw new Error("no picture");
-      return idbDo("readwrite", function (st) { return st.put({ name: im.name, blob: blob }, imgKey(id)); });
+    return cv;
+  }
+  function imBlob(im) {
+    return new Promise(function (ok) { imCanvas(im).toBlob(ok, "image/png"); }).then(function (blob) { if (!blob) throw new Error("no picture"); return blob; });
+  }
+  function keepImage(id, im) {               // -> true if it is kept (even: how many times its light was evened out)
+    return imBlob(im).then(function (blob) {
+      return idbDo("readwrite", function (st) { return st.put({ name: im.name, blob: blob, even: im.even || 0 }, imgKey(id)); });
     }).then(function () { return true; }, function () { return false; });
+  }
+  // even light on one of your pictures (a photo of a real sticker): one more pass each time; the first pass keeps the
+  // original (imgorig:<id>), so Original brings it back
+  C.MINE_VER = 0;                             // (a picture changed: the jar draws its charms again)
+  function setPicture(id, im) {
+    C.IMAGES[id] = im; C.forgetImage(id); C.MINE_VER++;
+    shareImages([id]);
+    return keepImage(id, im);
+  }
+  function evenPicture(id) {
+    var im = C.IMAGES[id];
+    if (!im || !C.evenLight) return Promise.resolve(false);
+    return (im.even ? Promise.resolve() : imBlob(im).then(function (blob) {
+      return idbDo("readwrite", function (st) { return st.put({ name: im.name, blob: blob }, "imgorig:" + id); });
+    })).then(function () {
+      var r = C.evenLight(imCanvas(im), {}), d = r.canvas.getContext("2d").getImageData(0, 0, im.w, im.h);
+      return setPicture(id, { w: im.w, h: im.h, px: new Uint8Array(d.data.buffer), name: im.name, even: (im.even || 0) + 1 });
+    });
+  }
+  function originalPicture(id) {
+    return idbDo("readonly", function (st) { return st.get("imgorig:" + id); }).then(function (r) {
+      if (!r || !r.blob) return false;
+      var url = URL.createObjectURL(r.blob);
+      return decodeToRGBA(url).then(function (im) {
+        URL.revokeObjectURL(url);
+        im.name = (C.IMAGES[id] && C.IMAGES[id].name) || r.name; im.even = 0;
+        return setPicture(id, im).then(function () { return idbDo("readwrite", function (st) { return st.delete("imgorig:" + id); }); });
+      });
+    });
   }
   function loadStoredImages() {
     var ids = imageIds();
@@ -176,7 +210,7 @@
       return idbDo("readonly", function (st) { return st.get(imgKey(id)); }).then(function (r) {
         if (!r || !r.blob) return null;
         var url = URL.createObjectURL(r.blob);
-        return decodeToRGBA(url).then(function (im) { URL.revokeObjectURL(url); im.name = r.name; C.IMAGES[id] = im; },
+        return decodeToRGBA(url).then(function (im) { URL.revokeObjectURL(url); im.name = r.name; im.even = r.even || 0; C.IMAGES[id] = im; },
                                       function () { URL.revokeObjectURL(url); return null; });
       }, function () { return null; });
     })).then(function () { shareImages(Object.keys(C.IMAGES)); });
@@ -213,7 +247,7 @@
     imageIds().forEach(function (id) {
       if (used[id]) { keep.push(id); return; }
       store.del("cw_img:" + id); drop.push(id);
-      idbDo("readwrite", function (st) { return st.delete(imgKey(id)); }).catch(function () {});
+      idbDo("readwrite", function (st) { st.delete("imgorig:" + id); return st.delete(imgKey(id)); }).catch(function () {});
     });
     store.set(IMG_INDEX, keep);
     Object.keys(C.IMAGES).forEach(function (id) { if (!used[id]) { C.forgetImage(id); delete C.IMAGES[id]; drop.push(id); } });
@@ -854,14 +888,19 @@
       });
     });
     clear.addEventListener("click", function () { state.mine = ""; syncUI(); changed(0); tidyImages(); });
+    var evenOn = check({ l: "Even out the light when I add pictures (for photos of real stickers)" }, null, function (on) { store.set("cw_even_add", on); });
+    evenOn.querySelector("input").checked = !!store.get("cw_even_add", false);
     file.addEventListener("change", function () {
-      var files = Array.prototype.slice.call(file.files), full = false;
+      var files = Array.prototype.slice.call(file.files), full = false, even = !!store.get("cw_even_add", false);
       file.value = "";
       say("adding " + files.length + " picture" + (files.length === 1 ? "" : "s") + "...");
       files.reduce(function (p, f) {
         return p.then(function () {
-          return addImageFile(f).then(function (r) { state.mine = ids().concat([r.id]).join("|"); if (!r.kept) full = true; },
-                                      function (e) { say(f.name + ": " + e.message); });
+          return addImageFile(f).then(function (r) {
+            state.mine = ids().concat([r.id]).join("|");
+            if (!r.kept) full = true;
+            if (even && r.kept) return evenPicture(r.id);
+          }, function (e) { say(f.name + ": " + e.message); });
         });
       }, Promise.resolve()).then(function () {
         syncUI(); changed(0);
@@ -879,12 +918,28 @@
         }
         var rm = el("button", { type: "button", class: "btn tiny ghost", text: "Remove", "aria-label": "Remove " + (imageName(id) || "missing picture") });
         rm.addEventListener("click", function () { state.mine = ids().filter(function (x) { return x !== id; }).join("|"); syncUI(); changed(0); tidyImages(); });
-        list.appendChild(el("li", {}, [thumb, el("span", { text: imageName(id) || "(missing picture)" }), rm]));
+        var ev = el("button", { type: "button", class: "btn tiny ghost", text: "Even light", "aria-label": "Even out the light on " + (imageName(id) || "this picture") + " (one more pass each time)" });
+        ev.addEventListener("click", function () {
+          ev.disabled = true;
+          evenPicture(id).then(function () { syncUI(); changed(0); }, function (e) { say("could not change it: " + e.message); syncUI(); });
+        });
+        var acts = [ev], passes = im && im.even ? im.even : 0;
+        if (passes) {
+          var og = el("button", { type: "button", class: "btn tiny ghost", text: "Original", "aria-label": "Back to the original " + (imageName(id) || "picture") });
+          og.addEventListener("click", function () {
+            og.disabled = true;
+            originalPicture(id).then(function () { syncUI(); changed(0); }, function (e) { say("could not change it: " + e.message); syncUI(); });
+          });
+          acts.push(og);
+        }
+        acts.push(rm);
+        list.appendChild(el("li", {}, [thumb, el("span", { text: (imageName(id) || "(missing picture)") + (passes ? " · even light" + (passes > 1 ? " x" + passes : "") : "") }),
+                                        el("div", { class: "acts" }, acts)]));
       });
       if (!ids().length) list.appendChild(el("li", { class: "muted", text: "No pictures yet." }));
       clear.disabled = !ids().length;
     });
-    return el("div", {}, [list, el("div", { class: "row gap wrap" }, [add, make, clear, file, photo])]);
+    return el("div", {}, [list, el("div", { class: "row gap wrap" }, [add, make, clear, file, photo]), evenOn]);
   }
   // ------------------------------------------------------------------ make a sticker from a photo of a real one
   // The photo is cut out here (js/cutout.js): by itself (the table is learnt from the photo's edges), as a circle or a
@@ -921,7 +976,7 @@
       var vk = Math.min(1, 900 / Math.max(photo.width, photo.height)), view = canvasOf(Math.round(photo.width * vk), Math.round(photo.height * vk));
       view.className = "sm-photo";
       var vg = view.getContext("2d"), res = el("canvas", { class: "sm-result", "aria-label": "Your sticker" });
-      var st = { mode: "auto", box: null, at: null, lasso: null, cut: 50, edge: 0, fix: 100, cartoon: 40 };
+      var st = { mode: "auto", box: null, at: null, lasso: null, cut: 50, edge: 0, fix: 100, cartoon: 40, even: true };
       var cutRes = null, final = null, timer = 0, hint = el("p", { class: "note" }), info = el("p", { class: "note sm-info", "aria-live": "polite" });
       var nameIn = el("input", { type: "text", maxlength: 40, autocomplete: "off", spellcheck: "false", id: nid() });
       var base = file.name.replace(/\.[^.]+$/, ""), made = 0;
@@ -957,7 +1012,8 @@
       }
       function showResult() {                 // the colours, the edge, and the sticker on a checked background
         if (!cutRes) { final = null; res.width = res.height = 1; add.disabled = true; return; }
-        var fixed = C.fixColours(cutRes.canvas, { balance: st.fix / 100, cartoon: st.cartoon / 100 });
+        var lit = st.even ? C.evenLight(cutRes.canvas, {}).canvas : cutRes.canvas;   // (the light even, as if scanned)
+        var fixed = C.fixColours(lit, { balance: st.fix / 100, cartoon: st.cartoon / 100 });
         final = whiteEdge(fixed, Math.round(st.edge / 100 * 0.05 * Math.max(fixed.width, fixed.height)));
         res.width = final.width; res.height = final.height;
         res.getContext("2d").drawImage(final, 0, 0);
@@ -1050,6 +1106,11 @@
           modes, hint, view, el("div", { class: "row gap wrap" }, [whole]),
           el("h3", { text: "Your sticker" }), res, info,
           cutSl,
+          (function () {
+            var c2 = check({ l: "Even out the light (as if it was scanned)" }, null, function (on) { st.even = on; recut(true); });
+            c2.querySelector("input").checked = true;
+            return c2;
+          })(),
           mslider("White sticker edge", "edge", 0, 100, 5, true),
           mslider("Fix the colours (an orange lamp, a dim room)", "fix", 0, 100, 5, true),
           mslider("Cartoon look", "cartoon", 0, 100, 5, true),

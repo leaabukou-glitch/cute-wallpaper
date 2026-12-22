@@ -225,8 +225,8 @@
     var im = C.IMAGES && C.IMAGES[id];
     if (!im) return;
     var c = mineCv[id], s = mineSil[id];
-    if (!c) {
-      c = mineCv[id] = document.createElement("canvas"); c.width = im.w; c.height = im.h;
+    if (!c || c.im !== im) {                  // (made again when the picture changed: its light evened out)
+      c = mineCv[id] = document.createElement("canvas"); c.width = im.w; c.height = im.h; c.im = im;
       c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(im.px), im.w, im.h), 0, 0);
       s = mineSil[id] = document.createElement("canvas"); s.width = im.w; s.height = im.h;
       var sg = s.getContext("2d");
@@ -481,7 +481,7 @@
     var nTr = o.jar ? Math.round([0, 2.5, 5, 8][o.trinkets | 0] * area) : 0;
     var key = [w, h, D.seed, nSeq, nGl, o.settle, o.water, o.water_lvl].join("|") + (nTr ? "|" + nTr : "");
     var look = [key, o.shapes, o.palette, o.jar ? o.dof | 0 : 0, o.bubble_col, o.bubble_shape, o.water_sparkle, o.water_holo, o.light_col, o.tr_fx, o.water_dichro,
-                o.water_rays, o.water_dust].join("|") + (nTr ? "|" + o.tkinds + "|" + o.tfinish + "|" + (o.jar_mine ? this.mineKinds().join() + o.mine_style + !!D.mine_all : "") : "");
+                o.water_rays, o.water_dust].join("|") + (nTr ? "|" + o.tkinds + "|" + o.tfinish + "|" + (o.jar_mine ? this.mineKinds().join() + o.mine_style + !!D.mine_all + (C.MINE_VER || 0) : "") : "");
     this.base = base;
     if (key !== this.key) {                  // (a shake in the middle carries on if the jar is just as big)
       var keep = this.cur && this.items.length === nSeq + nGl + nTr && this.key.split("|").slice(0, 2).join() === key.split("|").slice(0, 2).join();
