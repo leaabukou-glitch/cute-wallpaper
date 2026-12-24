@@ -43,15 +43,9 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   are kept in the browser's own database (IndexedDB), so hundreds of them fit (pictures kept the old way, in
   localStorage, move over by themselves). The Mine tab is a library: every picture you added stays there, a tick says
   which ones this wallpaper uses (a favourite remembers the ticks), and only Delete takes a picture away
-- make a sticker from a photo of a real one (Mine tab): cut out by itself (the table is learnt from the photo's edges;
-  tap the sticker, drag a box, "how much to cut away"), as a circle or a rounded square, or along a line drawn round it
-  with a finger (stickers on a sheet of the same colour); the colours put right (an orange lamp, a dim room: the
-  sticker's whites become white), a cartoon look and a white sticker edge. One photo can give many stickers.
-  Done by js/cutout.js, in the page - no AI, nothing uploaded
 - even light for photos of real stickers: the light on a sticker is made even and neutral, as if it was scanned (its
   white or clear border shows how the light fell; that is taken out of the whole sticker). A check box does it to the
-  pictures you add, "Even light" on a picture does one more pass each time, "Original" brings it back; the sticker
-  maker does it too
+  pictures you add, "Even light" on a picture does one more pass each time, "Original" brings it back
 - picture windows: up to three cut-outs (cloud, heart, star, circle, rounded square, arch, rainbow, flower) with your
   own picture or GIF inside - a GIF plays on the live wallpaper; the stickers keep out of them. Move each window by hand,
   and zoom and move the picture inside it. The pictures are kept
