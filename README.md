@@ -39,7 +39,8 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
 - your own pictures as stickers (a PNG with a see-through background is cut out along its outline); "Show every one
   of my pictures" deals them like cards, so each of them shows before any comes again (Shuffle deals them anew). They
   are kept in the browser's own database (IndexedDB), so hundreds of them fit (pictures kept the old way, in
-  localStorage, move over by themselves)
+  localStorage, move over by themselves). The Mine tab is a library: every picture you added stays there, a tick says
+  which ones this wallpaper uses (a favourite remembers the ticks), and only Delete takes a picture away
 - make a sticker from a photo of a real one (Mine tab): cut out by itself (the table is learnt from the photo's edges;
   tap the sticker, drag a box, "how much to cut away"), as a circle or a rounded square, or along a line drawn round it
   with a finger (stickers on a sheet of the same colour); the colours put right (an orange lamp, a dim room: the

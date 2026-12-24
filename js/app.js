@@ -200,7 +200,7 @@
     });
   }
   function loadStoredImages() {
-    var ids = imageIds();
+    var ids = imageIds(), gone = [];
     return Promise.all(ids.map(function (id) {
       var rec = store.get("cw_img:" + id, null);
       if (rec) return decodeToRGBA(rec.url).then(function (im) {
@@ -208,12 +208,18 @@
         return keepImage(id, im).then(function (ok) { if (ok) store.del("cw_img:" + id); });   // (moved: room in the small storage)
       }, function () { return null; });
       return idbDo("readonly", function (st) { return st.get(imgKey(id)); }).then(function (r) {
-        if (!r || !r.blob) return null;
+        if (!r || !r.blob) { if (!C.IMAGES[id]) gone.push(id); return null; }   // (not there at all - not just unreadable now)
         var url = URL.createObjectURL(r.blob);
         return decodeToRGBA(url).then(function (im) { URL.revokeObjectURL(url); im.name = r.name; im.even = r.even || 0; C.IMAGES[id] = im; },
                                       function () { URL.revokeObjectURL(url); return null; });
       }, function () { return null; });
-    })).then(function () { shareImages(Object.keys(C.IMAGES)); });
+    })).then(function () {
+      if (gone.length) {
+        store.set(IMG_INDEX, imageIds().filter(function (id) { return gone.indexOf(id) < 0; }));
+        if (state && state.mine) state.mine = knownMine(state.mine);
+      }
+      shareImages(Object.keys(C.IMAGES));
+    });
   }
   function addImageURL(url, name) {          // a picture -> at most 512 pixels (like the desktop app), kept under a new id
     return decodeToRGBA(url).then(function (im) {
@@ -236,22 +242,21 @@
       rd.readAsDataURL(file);
     });
   }
-  function tidyImages() {                    // forget pictures that nothing uses any more
-    var used = {}, favs = store.get("cw_favs", {});
-    [state].concat(Object.keys(favs).map(function (k) { return favs[k]; })).forEach(function (S) {
-      (S.mine || "").split("|").forEach(function (id) { if (id) used[id] = 1; });
-      if (S.logo_file) used[S.logo_file] = 1;
-    });
-    used.win1 = used.win2 = used.win3 = used.win4 = 1;   // (the picture windows' and the note photo's pictures come from the settings)
-    var keep = [], drop = [];
-    imageIds().forEach(function (id) {
-      if (used[id]) { keep.push(id); return; }
-      store.del("cw_img:" + id); drop.push(id);
-      idbDo("readwrite", function (st) { st.delete("imgorig:" + id); return st.delete(imgKey(id)); }).catch(function () {});
-    });
-    store.set(IMG_INDEX, keep);
-    Object.keys(C.IMAGES).forEach(function (id) { if (!used[id]) { C.forgetImage(id); delete C.IMAGES[id]; drop.push(id); } });
-    if (drop.length) { quick.images({}, drop); big.images({}, drop); }
+  // Your pictures are a library: they all stay in the Mine tab, and a design (or a favourite) only says which of them
+  // it uses (state.mine). Until 2026-12-24 pictures that nothing used were tidied away by themselves, and loading an
+  // old favourite made new pictures look unused - so they got lost. Now a picture only goes when you delete it.
+  function mineIds(mine) { return (mine || "").split("|").filter(function (x) { return x; }); }
+  function knownMine(mine) {                 // the ones of these pictures that are still kept (an old favourite may name gone ones)
+    var have = {};
+    imageIds().forEach(function (id) { have[id] = 1; });
+    return mineIds(mine).filter(function (id) { return have[id]; }).join("|");
+  }
+  function deletePicture(id) {               // for good: only when you delete it yourself
+    store.set(IMG_INDEX, imageIds().filter(function (x) { return x !== id; }));
+    store.del("cw_img:" + id);
+    idbDo("readwrite", function (st) { st.delete("imgorig:" + id); return st.delete(imgKey(id)); }).catch(function () {});
+    if (C.IMAGES[id]) { C.forgetImage(id); delete C.IMAGES[id]; quick.images({}, [id]); big.images({}, [id]); }
+    state.mine = mineIds(state.mine).filter(function (x) { return x !== id; }).join("|");
   }
   function imageName(id) { return C.IMAGES[id] ? C.IMAGES[id].name || "picture" : null; }
   // ------------------------------------------------------------------ picture windows: your own pictures and GIFs in cut-outs
@@ -591,6 +596,7 @@
     state = {};
     Object.keys(C.DEFAULTS).forEach(function (k) { if (k !== "surprise_style" && k !== "kinds") state[k] = S[k]; });
     state.base = base;
+    state.mine = knownMine(state.mine);           // (an old favourite may name pictures that are gone)
     var cols = Array.isArray(S.cols) && S.cols.length >= 3 && S.cols.length <= 8 ? S.cols : themeCols(base);   // (3, or more: a flag's)
     state.cols = cols.map(function (c) { return [0, 1, 2].map(function (i) { return Math.max(0, Math.min(255, Math.round(+c[i]) || 0)); }); });
     state.seed = Math.max(1, parseInt(S.seed, 10) || 1);
@@ -873,7 +879,8 @@
   }
   function mineBox() {
     var list = el("ul", { class: "mine-list" }), file = el("input", { type: "file", accept: "image/*", multiple: true, class: "hidden-file", id: "mine-file" });
-    var add = el("button", { type: "button", class: "btn small", text: "Add pictures..." }), clear = el("button", { type: "button", class: "btn small ghost", text: "Remove all" });
+    var add = el("button", { type: "button", class: "btn small", text: "Add pictures..." }), clear = el("button", { type: "button", class: "btn small ghost", text: "Use none" });
+    var all = el("button", { type: "button", class: "btn small ghost", text: "Use all" });
     var make = el("button", { type: "button", class: "btn small", text: "Make a sticker from a photo..." }), photo = el("input", { type: "file", accept: "image/*", class: "hidden-file", id: "maker-file" });
     function ids() { return (state.mine || "").split("|").filter(function (x) { return x; }); }
     add.addEventListener("click", function () { file.click(); });
@@ -887,7 +894,8 @@
         if (!r.kept) say("your sticker works now, but this browser had no room to keep it for next time");
       });
     });
-    clear.addEventListener("click", function () { state.mine = ""; syncUI(); changed(0); tidyImages(); });
+    clear.addEventListener("click", function () { state.mine = ""; syncUI(); changed(0); });          // (nothing is deleted)
+    all.addEventListener("click", function () { state.mine = imageIds().join("|"); syncUI(); changed(0); });
     var evenOn = check({ l: "Even out the light when I add pictures (for photos of real stickers)" }, null, function (on) { store.set("cw_even_add", on); });
     evenOn.querySelector("input").checked = !!store.get("cw_even_add", false);
     file.addEventListener("change", function () {
@@ -909,15 +917,33 @@
     });
     binders.push(function () {
       list.innerHTML = "";
-      ids().forEach(function (id) {
+      var on = {};
+      ids().forEach(function (id) { on[id] = 1; });
+      imageIds().forEach(function (id) {
         var im = C.IMAGES[id], thumb = el("canvas", { class: "thumb", "aria-hidden": "true" });
+        var tickId = nid(), tick = el("input", { type: "checkbox", id: tickId });
+        tick.checked = !!on[id];
+        tick.addEventListener("change", function () {
+          state.mine = tick.checked ? ids().concat([id]).join("|") : ids().filter(function (x) { return x !== id; }).join("|");
+          syncUI(); changed(0);
+        });
+        var use = el("label", { class: "check", for: tickId, title: "Use it in this wallpaper" }, [tick, el("span", { class: "box", "aria-hidden": "true" }),
+          el("span", { class: "sr-only", text: "Use " + (imageName(id) || "this picture") + " in this wallpaper" })]);
         if (im) {
           var t = C.shrinkImage(im.w, im.h, im.px, 64);
           thumb.width = t.w; thumb.height = t.h;
           thumb.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(t.px.buffer.slice(0)), t.w, t.h), 0, 0);
         }
-        var rm = el("button", { type: "button", class: "btn tiny ghost", text: "Remove", "aria-label": "Remove " + (imageName(id) || "missing picture") });
-        rm.addEventListener("click", function () { state.mine = ids().filter(function (x) { return x !== id; }).join("|"); syncUI(); changed(0); tidyImages(); });
+        var rm = el("button", { type: "button", class: "btn tiny ghost", text: "Delete", "aria-label": "Delete " + (imageName(id) || "this picture") + " for good" });
+        rm.addEventListener("click", function () {              // (asks once more: deleting is for good)
+          if (!rm.dataset.sure) {
+            rm.dataset.sure = "1"; rm.textContent = "Tap again to delete";
+            setTimeout(function () { if (rm.isConnected) { delete rm.dataset.sure; rm.textContent = "Delete"; } }, 4000);
+            return;
+          }
+          var n = imageName(id) || "the picture";
+          deletePicture(id); syncUI(); changed(0); say("deleted " + n);
+        });
         var ev = el("button", { type: "button", class: "btn tiny ghost", text: "Even light", "aria-label": "Even out the light on " + (imageName(id) || "this picture") + " (one more pass each time)" });
         ev.addEventListener("click", function () {
           ev.disabled = true;
@@ -933,13 +959,16 @@
           acts.push(og);
         }
         acts.push(rm);
-        list.appendChild(el("li", {}, [thumb, el("span", { text: (imageName(id) || "(missing picture)") + (passes ? " · even light" + (passes > 1 ? " x" + passes : "") : "") }),
+        list.appendChild(el("li", { class: on[id] ? "" : "off" }, [use, thumb, el("span", { text: (imageName(id) || "(picture not loaded)") + (passes ? " · even light" + (passes > 1 ? " x" + passes : "") : "") }),
                                         el("div", { class: "acts" }, acts)]));
       });
-      if (!ids().length) list.appendChild(el("li", { class: "muted", text: "No pictures yet." }));
+      if (!imageIds().length) list.appendChild(el("li", { class: "muted", text: "No pictures yet." }));
       clear.disabled = !ids().length;
+      all.disabled = !imageIds().length || ids().length === imageIds().length;
     });
-    return el("div", {}, [list, el("div", { class: "row gap wrap" }, [add, make, clear, file, photo]), evenOn]);
+    return el("div", {}, [
+      el("p", { class: "note", text: "All your pictures stay here. Tick the ones this wallpaper uses - a favourite remembers which are ticked. Delete takes a picture away for good." }),
+      list, el("div", { class: "row gap wrap" }, [add, make, all, clear, file, photo]), evenOn]);
   }
   // ------------------------------------------------------------------ make a sticker from a photo of a real one
   // The photo is cut out here (js/cutout.js): by itself (the table is learnt from the photo's edges), as a circle or a
@@ -1167,7 +1196,7 @@
         var load = el("button", { type: "button", class: "btn tiny", text: "Load", "aria-label": "Load " + n });
         var del = el("button", { type: "button", class: "btn tiny ghost", text: "Delete", "aria-label": "Delete " + n });
         load.addEventListener("click", function () { name.value = n; apply(favs()[n]); say("loaded favourite '" + n + "'"); });
-        del.addEventListener("click", function () { var f = favs(); delete f[n]; store.set("cw_favs", f); refresh(); tidyImages(); });
+        del.addEventListener("click", function () { var f = favs(); delete f[n]; store.set("cw_favs", f); refresh(); });
         list.appendChild(el("li", {}, [el("span", { text: n }), load, del]));
       });
       if (!names.length) list.appendChild(el("li", { class: "muted", text: "Nothing saved yet." }));
