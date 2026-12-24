@@ -21,6 +21,8 @@ Make cute pastel wallpapers with stickers, waves and sparkles - as a picture, or
   neon, gold ...); the foil over everything, only the stickers or only the background; light and shade in each wave
 - outline effects - rainbow, glossy, holographic, dichroic, neon glow - for the stickers, the name tag, the jar's
   trinkets and charms and the picture windows
+- the wave edge (the light line along every wave's top): its colour (like the theme, white, neon green / cyan / pink,
+  theme colours, your own ...), an effect (glossy, rainbow, holographic, dichroic), a neon glow and how thick it is
 - new frames: a trading card (with the name tag's words on its name plate, at the bottom or on top), a game console,
   a retro TV, a fancy frame (gold, silver, rose gold, pink, lilac, mint, sky blue or rainbow; hearts, stars, flowers,
   moons, butterflies, the theme's stickers or your own pictures in its corners), each with a sheen (holographic,

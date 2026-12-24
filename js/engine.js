@@ -51,6 +51,50 @@
   // outline effects (stickers, the name tag; trinkets and picture windows have their own in the page)
   C.OUTLINE_FX = ["None", "Rainbow", "Glossy", "Holographic", "Dichroic", "Neon glow"];
   var NEON_RIMS = [[255, 60, 200], [0, 230, 255], [120, 255, 110], [255, 235, 60], [190, 110, 255]];
+  // the waves' edge (the light line along the top of every wave): its colour, an effect, a glow and how thick it is.
+  // "Like the theme" is the old look (white foam, cyan in Cyberpunk, neon green in Arcade); a list colours wave by wave
+  C.WAVE_EDGES = ["Like the theme", "White", "Neon green", "Neon cyan", "Neon pink", "Neon yellow", "Neon (mixed)", "Pastel rainbow",
+                  "Theme colours", "Gold", "Pink", "Lilac", "Mint", "Sky blue", "Dark", "My colour"];
+  C.WAVE_FX = ["None", "Glossy", "Rainbow", "Holographic", "Dichroic"];
+  var EDGE_RGB = { "White": [[255, 255, 255]], "Neon green": [[110, 255, 130]], "Neon cyan": [[0, 240, 255]], "Neon pink": [[255, 60, 190]],
+                   "Neon yellow": [[255, 230, 70]], "Neon (mixed)": OUTLINE_RGB["Neon"], "Pastel rainbow": OUTLINE_RGB["Pastel rainbow"],
+                   "Gold": OUTLINE_RGB["Gold"], "Pink": OUTLINE_RGB["Pink"], "Lilac": OUTLINE_RGB["Lilac"], "Mint": OUTLINE_RGB["Mint"],
+                   "Sky blue": OUTLINE_RGB["Sky blue"], "Dark": OUTLINE_RGB["Dark"] };
+  function edgeCfg(S, acc) {                  // null = the old edge (the theme's)
+    var name = S.wave_edge, fx = S.wave_fx, own = name === "My colour";
+    var cols = name === "Theme colours" ? acc.slice() : own ? [hexRgb(S.wave_edge_rgb, [110, 255, 130])] : EDGE_RGB[name] || null;
+    var colourFx = fx === "Rainbow" || fx === "Holographic" || fx === "Dichroic";
+    if (!cols && !colourFx) return null;
+    return { cols: cols, mix: own ? 1.0 : 0.8, fx: colourFx ? fx : "None" };
+  }
+  // soft lines drawn along every wave after it (the glow and the shine): [offset from the middle of the edge, width,
+  // alpha, white (1) or the edge's own colour (0)], offset and width in edge thicknesses. The live wallpaper draws the same.
+  function edgeStrokes(cfg) {
+    var out = [], g = cfg.edge_glow || 0;
+    if (g > 0) [[9, 0.03], [7.5, 0.026], [6, 0.037], [4.8, 0.055], [3.6, 0.07], [2.6, 0.1], [1.8, 0.167]].forEach(function (q) {
+      out.push([0, q[0], Math.min(1, q[1] * g * 1.35), 0]);   // (wide and faint to narrow and bright: a soft fall-off)
+    });
+    if (cfg.edge_fx === "Glossy") out.push([-0.22, 0.42, 0.75, 1]);
+    if (g > 0) out.push([0, 0.36, 0.4 * g, 1]);                 // (a neon tube's bright middle)
+    return out;
+  }
+  function edgeLight(E, cols, tabs, i, n, y0, amp, ph, h) {   // the edge colour of every row, for one wave
+    var out = [new Uint8Array(ph), new Uint8Array(ph), new Uint8Array(ph)], fc = E.cols ? E.cols[i % E.cols.length] : null;
+    for (var y = 0; y < ph; y++) {
+      var w = [cols[0][y], cols[1][y], cols[2][y]], c, t = ((y + 0.5) * h / ph - y0) / Math.max(1, amp);   // (t: the row's place on the wave)
+      if (E.fx === "Rainbow") c = mix(w, rgb255(C.hsvToRgb(((i / Math.max(1, n) + 0.16 * t) % 1 + 1) % 1, 0.62, 1)), 0.85);
+      else if (E.fx === "Holographic") {
+        var q = Math.sin(t * 2.6 + i * 1.9);
+        c = mix(w, mix(rgb255(C.hsvToRgb(((t * 0.42 + i * 0.23) % 1 + 1) % 1, 0.32, 1)), WHITE, 0.3 * q * q), 0.85);
+      } else if (E.fx === "Dichroic") {
+        var d = 0.5 + 0.5 * Math.sin(t * 2.2 + i * 1.3);
+        c = mix(w, mix(d < 0.5 ? mix([40, 210, 255], [255, 60, 210], d * 2) : mix([255, 60, 210], [255, 205, 50], (d - 0.5) * 2), WHITE, 0.12), 0.85);
+      } else if (fc) c = mix(w, fc, E.mix);
+      else c = [tabs[0][w[0]], tabs[1][w[1]], tabs[2][w[2]]];
+      out[0][y] = c[0]; out[1][y] = c[1]; out[2][y] = c[2];
+    }
+    return out;
+  }
   function rgb255(c) { return [trunc(c[0] * 255), trunc(c[1] * 255), trunc(c[2] * 255)]; }
   // a border's colour as a function of the place: (cx, cy) its middle, size about its radius, ph (0 to 1) a shift
   function fxFill(fx, base, cx, cy, size, ph) {
@@ -132,7 +176,7 @@
   C.DEFAULTS = {
     base: "pink", cols: null, seed: 1, res: "This screen", kinds: null, zones: [],
     stripes: false, flag: "", flag_pastel: false,
-    smooth: 0, wave_shade: 0, waves: 8, wave: 100, size: 100, big: 100, tiny: 100, huge: 0, faces: true,
+    smooth: 0, wave_shade: 0, waves: 8, wave: 100, wave_edge: "Like the theme", wave_edge_rgb: "#6eff82", wave_fx: "None", wave_glow: 0, wave_edge_w: 100, size: 100, big: 100, tiny: 100, huge: 0, faces: true,
     outline: "Like the theme", foil_on: "Everything", outline_fx: "None", tag_fx: "None", frame_under: false,
     pattern_sheen: "None", pattern_rgb: "#ff9ecf", frame_rgb: "#c9a6ff",
     frame_metal: "Gold", frame_sheen: "None", frame_orn: "Hearts", frame_orn_size: 100, frame_orn_seed: 0,
@@ -551,7 +595,8 @@
           cols[0][y] = cc[0]; cols[1][y] = cc[1]; cols[2][y] = cc[2];
         }
       }
-      var light = [0, 1, 2].map(function (ch) { var t = tabs[ch], a = new Uint8Array(ph); for (var y = 0; y < ph; y++) a[y] = t[cols[ch][y]]; return a; });
+      var light = cfg.edge ? edgeLight(cfg.edge, cols, tabs, i, n, y0, amp, ph, h) :
+        [0, 1, 2].map(function (ch) { var t = tabs[ch], a = new Uint8Array(ph); for (var y = 0; y < ph; y++) a[y] = t[cols[ch][y]]; return a; });
       waves.push({ y0: y0, amp: amp, wl: wl, phs: phs, cols: cols, light: light });
     }
     return { G: G, waves: waves };
@@ -563,10 +608,79 @@
       var c = ws.G[y];
       for (var x = 0, i = y * pw * 3; x < pw; x++, i += 3) { buf[i] = c[0]; buf[i + 1] = c[1]; buf[i + 2] = c[2]; }
     }
+    var dr = edgeDrop(cfg), lines = dr > 0 ? edgeStrokes(cfg) : [];
     ws.waves.forEach(function (wv) {
-      pic.waveFill(wv.y0 * k, wv.amp * k, wv.wl * k, wv.phs, wv.light);
-      pic.waveFill((wv.y0 + 3.5 * h / 1080) * k, wv.amp * k, wv.wl * k, wv.phs, wv.cols);
+      if (dr > 0) pic.waveFill(wv.y0 * k, wv.amp * k, wv.wl * k, wv.phs, wv.light);
+      pic.waveFill((wv.y0 + dr) * k, wv.amp * k, wv.wl * k, wv.phs, wv.cols);
+      if (lines.length) edgeLines(pic, wv, k, dr, lines);
     });
+  }
+  function edgeDrop(cfg) { return 3.5 * cfg.h / 1080 * (cfg.edge_w === undefined ? 1 : cfg.edge_w); }   // the edge's thickness
+  var edgeG = null;
+  function edgeCanvas(w, h) {                 // a small canvas for drawing the lines (in the worker too)
+    if (!edgeG) {
+      var cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : typeof document !== "undefined" ? document.createElement("canvas") : null;
+      edgeG = cv && cv.getContext("2d", { willReadFrequently: true });
+      if (!edgeG) { edgeG = false; return null; }
+    }
+    if (edgeG === false) return null;
+    if (edgeG.canvas.width !== w || edgeG.canvas.height !== h) { edgeG.canvas.width = w; edgeG.canvas.height = h; }
+    return edgeG;
+  }
+  function edgeLines(pic, wv, k, dr, lines) {
+    // the glow and the shine along one wave, drawn by a canvas like the live wallpaper draws them: the lines in the
+    // edge's colour make one mask (their alpha), the white ones another, and each mask mixes its colour in
+    var w = pic.w, h = pic.h, buf = pic.buf, amp = wv.amp * k, wl = wv.wl * k, phs = wv.phs, TAU = 2 * Math.PI, lo = 0, hi = 0, wide = 0;
+    lines.forEach(function (q) { lo = Math.min(lo, q[0]); hi = Math.max(hi, q[0]); wide = Math.max(wide, q[1] * dr * k); });
+    var top = Math.max(0, Math.floor((wv.y0 + dr * (0.5 + lo)) * k - 1.3 * amp - wide / 2 - 2));
+    var rows = Math.min(h, Math.ceil((wv.y0 + dr * (0.5 + hi)) * k + 1.3 * amp + wide / 2 + 2)) - top;
+    if (rows <= 0) return;
+    var g = edgeCanvas(w, rows);
+    if (!g) {                                 // (no canvas here: lines measured straight down)
+      lines.forEach(function (q) { edgeLine(pic, (wv.y0 + dr * (0.5 + q[0])) * k, amp, wl, phs, q[1] * dr * k / 2, q[2], q[3] ? null : wv.light); });
+      return;
+    }
+    [0, 1].forEach(function (white) {
+      var mine = lines.filter(function (q) { return (q[3] ? 1 : 0) === white; });
+      if (!mine.length) return;
+      g.globalAlpha = 1;
+      g.clearRect(0, 0, w, rows);
+      g.strokeStyle = "#ffffff"; g.lineJoin = "round"; g.lineCap = "butt";
+      mine.forEach(function (q) {
+        var yc = (wv.y0 + dr * (0.5 + q[0])) * k - top;
+        g.beginPath();
+        for (var x = -2; x <= w + 2; x += 1) {
+          var y = yc + amp * Math.sin(TAU * x / wl + phs) + 0.22 * amp * Math.sin(TAU * x / (wl * 0.43) + phs * 1.7);
+          if (x === -2) g.moveTo(x, y); else g.lineTo(x, y);
+        }
+        g.lineWidth = q[1] * dr * k; g.globalAlpha = Math.max(0, Math.min(1, q[2]));
+        g.stroke();
+      });
+      var m = g.getImageData(0, 0, w, rows).data, cols = white ? null : wv.light;
+      for (var r = 0; r < rows; r++) {
+        var row = top + r;
+        for (var x = 0; x < w; x++) {
+          var a = m[(r * w + x) * 4 + 3];
+          if (!a) continue;
+          var t = a / 255, i = (row * w + x) * 3;
+          for (var ch = 0; ch < 3; ch++) { var v = cols ? cols[ch][row] : 255; buf[i + ch] = trunc(buf[i + ch] + (v - buf[i + ch]) * t + 0.5); }
+        }
+      }
+    });
+  }
+  function edgeLine(pic, y0, amp, wl, phase, hw, a, cols) {   // a soft line along a wave, hw half as wide; cols = every row's colour (null = white)
+    var w = pic.w, h = pic.h, buf = pic.buf, k1 = 2 * Math.PI / wl, k2 = 2 * Math.PI / (wl * 0.43);
+    if (hw <= 0 || a <= 0) return;
+    for (var x = 0; x < w; x++) {
+      var xx = x + 0.5, yy = y0 + amp * Math.sin(k1 * xx + phase) + 0.22 * amp * Math.sin(k2 * xx + phase * 1.7);
+      var sl = amp * k1 * Math.cos(k1 * xx + phase) + 0.22 * amp * k2 * Math.cos(k2 * xx + phase * 1.7), f = Math.sqrt(1 + sl * sl), r = hw * f + 1;
+      for (var row = Math.max(0, Math.floor(yy - r)), end = Math.min(h, Math.ceil(yy + r)); row < end; row++) {
+        var cov = Math.min(1, hw + 0.5 - Math.abs(row + 0.5 - yy) / f);   // (how far from the line, across it)
+        if (cov <= 0) continue;
+        var t = a * cov, i = (row * w + x) * 3;
+        for (var ch = 0; ch < 3; ch++) { var v = cols ? cols[ch][row] : 255; buf[i + ch] = trunc(buf[i + ch] + (v - buf[i + ch]) * t + 0.5); }
+      }
+    }
   }
 
   // ================================================================== mixing whole rows / columns with a colour
@@ -1831,7 +1945,8 @@
       logo: C.LOGOS.indexOf(S.logo) >= 0 ? S.logo : "None", logo_side: S.logo_side, logo_file: S.logo_file || "",
       paper: pick(S.paper, C.PAPER_STYLES, "Off"), paper_col: S.paper_col, paper_gap: parseFloat(S.paper_gap),
       paper_str: pc("paper_str"), paper_thick: pc("paper_thick"), foam: look.foam || null, rims: outlineRims(S, look, acc),
-      wave_shade: pc("wave_shade") || 0, foil_on: pick(S.foil_on, C.FOIL_ON, "Everything"),
+      wave_shade: pc("wave_shade") || 0, edge: edgeCfg(S, acc), edge_fx: S.wave_fx, edge_glow: pc("wave_glow") || 0,
+      edge_w: isNaN(pc("wave_edge_w")) ? 1 : Math.max(0, pc("wave_edge_w")), foil_on: pick(S.foil_on, C.FOIL_ON, "Everything"),
       scene_sky: S.scene_sky, scene_mid: S.scene_mid, scene_gnd: S.scene_gnd, scene_fx: S.scene_fx,
       bigs: bigs, smalls: smalls,
       pattern: pick(S.pattern, C.PATTERNS, "Off"), pattern_col: S.pattern_col, pattern_size: pc("pattern_size"), pattern_str: pc("pattern_str"),
@@ -1975,9 +2090,11 @@
     var ws = waveSetup(cfg, cfg.h);
     cfg._liveG = ws.G;
     out.gradient = ws.G;
+    var dr = edgeDrop(cfg);
     out.waves = ws.waves.map(function (wv) {
-      return { y0: wv.y0, amp: wv.amp, wl: wv.wl, phs: wv.phs, drop: 3.5 * cfg.h / 1080, cols: wv.cols, light: wv.light };
+      return { y0: wv.y0, amp: wv.amp, wl: wv.wl, phs: wv.phs, drop: dr, cols: wv.cols, light: wv.light };
     });
+    out.waveFx = dr > 0 ? edgeStrokes(cfg) : [];   // (the glow and the shine along the waves)
     var under = layer(cfg);                   // pattern, paper lines and the synthwave horizon (between the waves and the stickers)
     drawPatternSheen(under, cfg);
     drawPaper(under, cfg);

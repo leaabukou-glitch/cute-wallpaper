@@ -97,6 +97,7 @@
         waves: L.waves.map(function (wv) {
           return { y0: wv.y0, amp: wv.amp, wl: wv.wl, phs: wv.phs, drop: wv.drop, main: file(wv.mainStrip), light: file(wv.lightStrip) };
         }),
+        waveFx: L.waveFx,                     // (the glow and the shine along every wave: [offset, width, alpha, white])
         under: layer("under"), sheen: layer("sheen"), top: layer("top"), screen: layer("screen"), frameL: layer("frameL"),
         cardTop: layer("cardTop"), card: D.cardLive ? cardPack(D.cardLive, small) : null,
         sprites: L.sprites.map(function (sp) {

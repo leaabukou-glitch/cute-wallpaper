@@ -70,6 +70,7 @@
       return { y0: wv.y0, amp: wv.amp, wl: wv.wl, phs: wv.phs, drop: wv.drop, mainStrip: s1, lightStrip: s2,
                main: self.ctx.createPattern(s1, "repeat-x"), light: self.ctx.createPattern(s2, "repeat-x") };
     });
+    this.waveFx = D.waveFx || [];             // the glow and the shine along every wave (engine.js edgeStrokes)
     this.dateCv = null;
     ["under", "sheen", "top", "screen", "frameL", "cardTop"].forEach(function (k) { self[k] = D[k] ? { x: D[k].x, y: D[k].y, c: canvasFor(D[k]) } : null; });
     var SC = D.scene;                         // a big scene (scenes.js): still sky and front, moving pictures, stars, grid
@@ -351,6 +352,7 @@
       }
       var next = waves[i + 1], bottom = next ? min(h, next.y0 + 1.25 * next.amp * (1 + 0.2 * Lv) + 4) : h;
       for (var pass = 0; pass < 2; pass++) {
+        if (!pass && wv.drop <= 0) continue;    // (no edge)
         var y0 = wv.y0 + bob + (pass ? wv.drop : 0), amp = wv.amp * swell, wl = wv.wl;
         g.beginPath();
         g.moveTo(-2, bottom + 2);
@@ -362,6 +364,22 @@
         g.fillStyle = pass ? wv.main : wv.light;
         g.fill();
       }
+      for (var j = 0, off = null; j < this.waveFx.length && wv.drop > 0; j++) {   // soft lines along the edge: [offset, width, alpha, white]
+        var q = this.waveFx[j];
+        if (q[0] !== off) {                     // (lines with the same offset share one path)
+          var yc = wv.y0 + bob + wv.drop * (0.5 + q[0]), am = wv.amp * swell;
+          off = q[0];
+          g.beginPath();
+          for (x = -2 - step; x <= w + step; x += step) {
+            var yy = yc + am * sin(TAU * x / wv.wl + phase) + 0.22 * am * sin(TAU * x / (wv.wl * 0.43) + phase2);
+            if (x === -2 - step) g.moveTo(x, yy); else g.lineTo(x, yy);
+          }
+        }
+        g.lineWidth = q[1] * wv.drop; g.lineJoin = "round"; g.lineCap = "butt";
+        g.globalAlpha = q[2]; g.strokeStyle = q[3] ? "#ffffff" : wv.light;
+        g.stroke();
+      }
+      g.globalAlpha = 1;
     }
   };
 
